@@ -1,6 +1,7 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
@@ -142,8 +143,8 @@ function PersonalDetailsScreen() {
   return (
     <SafeAreaView style={styles.bottomSafeArea} edges={['bottom']}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           style={{ backgroundColor: PathoraColors.paper }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -225,7 +226,7 @@ function PersonalDetailsScreen() {
             disabled={!canContinue || isSubmitting}
             style={styles.continueButton}
           />
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaView>

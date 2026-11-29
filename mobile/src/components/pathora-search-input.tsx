@@ -1,5 +1,7 @@
+import { PathoraKeyboardTextInput } from '@/components/pathora-keyboard-form';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useRef, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { PathoraColors, PathoraFonts } from '@/constants/pathora-theme';
 import { pathoraSearchSurface } from '@/components/pathora-search-styles';
@@ -17,14 +19,16 @@ export type PathoraSearchInputProps = {
  * design language wherever either appears.
  */
 export function PathoraSearchInput({ value, onChangeText, placeholder, style }: PathoraSearchInputProps) {
+  const fieldRef = useRef<ComponentRef<typeof View>>(null);
   return (
-    <View style={[styles.bar, style]}>
+    <View ref={fieldRef} collapsable={false} style={[styles.bar, style]}>
       <SymbolView
         name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
         size={18}
         tintColor={PathoraColors.textTertiary}
       />
-      <TextInput
+      <PathoraKeyboardTextInput
+        fieldRef={fieldRef}
         style={styles.input}
         value={value}
         onChangeText={onChangeText}

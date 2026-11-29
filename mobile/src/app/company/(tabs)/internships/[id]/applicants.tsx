@@ -1,7 +1,8 @@
+import { PathoraKeyboardScrollView, PathoraKeyboardTextInput } from '@/components/pathora-keyboard-form';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
@@ -106,7 +107,7 @@ function RoleApplicants({ internshipId }: { internshipId: string }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <PathoraKeyboardScrollView
         style={{ backgroundColor: PathoraColors.paper }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={PathoraColors.teal600} />}>
         <PathoraDetailHeader horizontalInset={20} onBack={() => router.back()} eyebrow="ROLE MANAGEMENT" title="Applicants" subtitle="Review applications for this internship." />
@@ -131,7 +132,7 @@ function RoleApplicants({ internshipId }: { internshipId: string }) {
             </View>
             <View style={styles.searchBox}>
               <SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={19} tintColor={PathoraColors.textTertiary} />
-              <TextInput value={query} onChangeText={setQuery} placeholder="Search candidates" autoCorrect={false}
+              <PathoraKeyboardTextInput value={query} onChangeText={setQuery} placeholder="Search candidates" autoCorrect={false}
                 placeholderTextColor={PathoraColors.textTertiary} style={styles.searchInput} />
             </View>
             <ScrollView
@@ -153,7 +154,7 @@ function RoleApplicants({ internshipId }: { internshipId: string }) {
                 params: { id: internshipId, applicationId: applicant.applicationId } })} />)}
           </>
         )}
-      </ScrollView>
+      </PathoraKeyboardScrollView>
     </SafeAreaView>
   );
 }

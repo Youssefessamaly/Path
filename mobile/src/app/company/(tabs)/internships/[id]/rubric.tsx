@@ -1,6 +1,7 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApplicationDetailCard, ApplicationDetailText } from '@/components/application-polish';
@@ -386,7 +387,7 @@ function RubricScreen() {
   return (
     <View style={styles.screen}>
       <SafeAreaView style={styles.topSafeArea} edges={['top']}>
-        <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <PathoraKeyboardScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <PathoraDetailHeader topInset={0} onBack={() => router.back()} eyebrow="SMART ATS" title="Screening rubric" />
 
           {error ? (
@@ -459,7 +460,7 @@ function RubricScreen() {
               )}
             </>
           )}
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </SafeAreaView>
       <SafeAreaView edges={['bottom']} style={styles.bottomSafeArea} />
     </View>

@@ -1,6 +1,7 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
@@ -62,8 +63,8 @@ export default function StudentRegistrationScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           style={{ backgroundColor: PathoraColors.paper }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -127,7 +128,7 @@ export default function StudentRegistrationScreen() {
             disabled={!canContinue || isSubmitting}
             style={styles.continueButton}
           />
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaView>

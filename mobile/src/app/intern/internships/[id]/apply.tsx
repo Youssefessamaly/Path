@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -312,8 +312,8 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
 
   return (
     <PathoraSplitSafeArea>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
         style={{ backgroundColor: PathoraColors.paper }}
           key={step}
           contentContainerStyle={styles.scrollContent}
@@ -539,7 +539,7 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
               />
             </>
           )}
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
     </PathoraSplitSafeArea>
   );

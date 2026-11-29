@@ -1,6 +1,7 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
@@ -87,8 +88,8 @@ function CompanyContactScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           style={{ backgroundColor: PathoraColors.paper }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -128,7 +129,7 @@ function CompanyContactScreen() {
             disabled={!canFinish || isSubmitting}
             style={styles.finishButton}
           />
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

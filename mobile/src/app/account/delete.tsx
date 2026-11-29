@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView, PathoraKeyboardTextInput } from '@/components/pathora-keyboard-form';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -5,10 +6,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -71,8 +70,8 @@ export default function DeleteAccountScreen() {
   return (
     <SafeAreaView style={styles.bottomSafeArea} edges={['bottom']}>
       <SafeAreaView style={styles.topSafeArea} edges={['top']}>
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+          <PathoraKeyboardScrollView keyboardAvoidingParent
             style={styles.scroll}
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
@@ -110,7 +109,7 @@ export default function DeleteAccountScreen() {
             ) : (
               <View style={styles.form}>
                 <Text style={styles.inputLabel}>Confirm with your current password</Text>
-                <TextInput
+                <PathoraKeyboardTextInput
                   style={styles.input}
                   value={password}
                   onChangeText={(next) => { setPassword(next); setShowConfirmation(false); setError(null); }}
@@ -158,7 +157,7 @@ export default function DeleteAccountScreen() {
                 )}
               </View>
             )}
-          </ScrollView>
+          </PathoraKeyboardScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaView>

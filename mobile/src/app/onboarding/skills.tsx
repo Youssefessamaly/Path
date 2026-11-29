@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -173,8 +173,8 @@ function SkillsAndInterestsScreen() {
   return (
     <SafeAreaView style={styles.bottomSafeArea} edges={['bottom']}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           style={{ backgroundColor: PathoraColors.paper }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -292,7 +292,7 @@ function SkillsAndInterestsScreen() {
             disabled={!canFinish || isSubmitting || isUploadingCv}
             style={styles.finishButton}
           />
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
 
       <SkillPickerModal

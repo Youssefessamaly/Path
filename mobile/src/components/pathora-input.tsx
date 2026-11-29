@@ -1,10 +1,10 @@
+import { PathoraKeyboardTextInput } from '@/components/pathora-keyboard-form';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type StyleProp,
   type TextInputProps,
@@ -44,17 +44,21 @@ export function PathoraInput({
 }: PathoraInputProps) {
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
+  const fieldRef = useRef<ComponentRef<typeof View>>(null);
 
   return (
     <View style={[styles.wrapper, style]}>
       {label.length > 0 && <Text style={styles.label}>{label}</Text>}
       <View
+        ref={fieldRef}
+        collapsable={false}
         style={[
           styles.inputContainer,
           multiline && styles.inputContainerMultiline,
           focused && styles.inputContainerFocused,
         ]}>
-        <TextInput
+        <PathoraKeyboardTextInput
+          fieldRef={fieldRef}
           style={[styles.input, multiline && styles.inputMultiline]}
           value={value}
           onChangeText={onChangeText}

@@ -1,6 +1,7 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
 import { PathoraButton } from '@/components/pathora-button';
@@ -57,8 +58,8 @@ export default function ForgotPasswordScreen() {
     <PathoraSplitSafeArea>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           style={{ backgroundColor: PathoraColors.paper }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -88,7 +89,7 @@ export default function ForgotPasswordScreen() {
             disabled={!isEmailValid || isSubmitting}
             style={styles.sendButton}
           />
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
     </PathoraSplitSafeArea>
   );

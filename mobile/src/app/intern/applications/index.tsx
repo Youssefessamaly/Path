@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -110,7 +111,7 @@ export default function ApplicationsRoute() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <PathoraKeyboardScrollView
         style={{ backgroundColor: PathoraColors.paper }}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -160,7 +161,7 @@ export default function ApplicationsRoute() {
             ))}
           </>
         )}
-      </ScrollView>
+      </PathoraKeyboardScrollView>
     </SafeAreaView>
   );
 }

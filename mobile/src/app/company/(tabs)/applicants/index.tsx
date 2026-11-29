@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -121,7 +122,7 @@ function CompanyApplicantsContent({ initialFilter }: { initialFilter: Filter }) 
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <PathoraKeyboardScrollView
         style={{ backgroundColor: PathoraColors.paper }}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -174,7 +175,7 @@ function CompanyApplicantsContent({ initialFilter }: { initialFilter: Filter }) 
             ))}
           </>
         )}
-      </ScrollView>
+      </PathoraKeyboardScrollView>
     </SafeAreaView>
   );
 }

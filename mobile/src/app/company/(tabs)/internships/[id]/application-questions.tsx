@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -6,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -376,8 +376,8 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
 
   return (
     <PathoraSplitSafeArea>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
         style={{ backgroundColor: PathoraColors.paper }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -469,7 +469,7 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
           )}
 
           <PathoraButton label="Done" variant="secondary" onPress={handleDone} style={styles.doneButton} />
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
     </PathoraSplitSafeArea>
   );
@@ -492,11 +492,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: PathoraSpacing[24],
-    // Generous slack (well beyond a typical software keyboard's height) so the "Add question"
-    // and "Done" buttons at the bottom of a long form can always be scrolled above the
-    // keyboard/safe area — on Android in particular, KeyboardAvoidingView applies no padding
-    // of its own here (behavior is undefined on that platform), so the ScrollView itself must
-    // provide enough room to scroll the buttons into view.
+    // Keep breathing room after the final form actions.
     paddingBottom: PathoraSpacing[64] * 3,
   },
   lockedBanner: {

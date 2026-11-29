@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView, PathoraKeyboardTextInput } from '@/components/pathora-keyboard-form';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -7,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -154,8 +154,8 @@ export default function VerifyOtpScreen() {
 
   return (
     <PathoraSplitSafeArea>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -232,7 +232,7 @@ export default function VerifyOtpScreen() {
                 })}
               </View>
               {/* One real field allows SMS/email OTP AutoFill, pasting, and reliable backspace. */}
-              <TextInput
+              <PathoraKeyboardTextInput
                 ref={codeInputRef}
                 testID="path-otp-native-input"
                 value={code}
@@ -276,7 +276,7 @@ export default function VerifyOtpScreen() {
             </Pressable>
           </View>
           <Text style={styles.inboxHint}>Also check your spam or promotions folder and confirm the email used to register.</Text>
-        </ScrollView>
+        </PathoraKeyboardScrollView>
       </KeyboardAvoidingView>
     </PathoraSplitSafeArea>
   );

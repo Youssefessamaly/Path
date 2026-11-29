@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 /**
  * Path | Student internship discovery — Phase 1 / Step 5.
  * Matches and default ordering come from the backend. Work-mode chips are
@@ -154,7 +155,7 @@ function InternshipsListScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <PathoraKeyboardScrollView
         style={{ backgroundColor: PathoraColors.paper }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -247,7 +248,7 @@ function InternshipsListScreen() {
             </Animated.View>
           ))}
         </View>
-      </ScrollView>
+      </PathoraKeyboardScrollView>
     </SafeAreaView>
   );
 }

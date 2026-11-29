@@ -127,7 +127,7 @@ export function SkillPickerModal({
       <View style={styles.backdrop}>
         <KeyboardAvoidingView
           style={styles.keyboardAvoiding}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}>
           <SafeAreaView style={styles.sheet} edges={['bottom']}>
             <View style={styles.handle} />
             <Text style={styles.title}>Choose your skills</Text>

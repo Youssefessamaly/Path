@@ -3,9 +3,8 @@
  * Never log request bodies here — they may contain passwords.
  */
 
-import { File, Paths } from 'expo-file-system';
+import { File, Paths, UploadType } from 'expo-file-system';
 import type { ImageURISource } from 'react-native';
-import * as LegacyFileSystem from 'expo-file-system/legacy';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -190,36 +189,60 @@ export function photoImageSource(path: string, token?: string | null): ImageURIS
   return { uri: `${getBaseUrl().replace(/\/api\/v1\/?$/, '')}${path}`, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
 }
 
-export type ProfilePhotoFile = { uri: string; name: string; mimeType: 'image/jpeg' | 'image/png' };
+export type ProfilePhotoFile = {
+  uri: string;
+  name: string;
+  mimeType: 'image/jpeg' | 'image/png';
+  /** Preserve the exact native File object when the picker provides one (important on Android). */
+  source?: File;
+};
 
-export async function uploadProfilePhoto(token: string, role: 'INTERN' | 'COMPANY', file: ProfilePhotoFile): Promise<{ photoUrl: string }> {
+export async function uploadProfilePhoto(
+  token: string,
+  role: 'INTERN' | 'COMPANY',
+  file: ProfilePhotoFile,
+): Promise<{ photoUrl: string }> {
   const location = role === 'INTERN' ? '/intern/profile/photo' : '/company/profile/logo';
-  const cache = LegacyFileSystem.cacheDirectory;
-  if (!cache) throw new NetworkError('Cannot prepare the image for upload.');
-  const directory = `${cache}path-profile-photo-uploads/`;
-  const staged = `${directory}${Date.now()}-${Math.random().toString(36).slice(2)}.${file.mimeType === 'image/png' ? 'png' : 'jpg'}`;
-  let result: LegacyFileSystem.FileSystemUploadResult;
+  const source = file.source ?? new File(file.uri);
+
+  let result: Awaited<ReturnType<File['upload']>>;
   try {
-    await LegacyFileSystem.makeDirectoryAsync(directory, { intermediates: true });
-    await LegacyFileSystem.copyAsync({ from: file.uri, to: staged });
-    const info = await LegacyFileSystem.getInfoAsync(staged);
-    if (!info.exists) throw new Error('Staging failed');
-    result = await LegacyFileSystem.uploadAsync(`${getBaseUrl()}${location}`, staged, {
-      httpMethod: 'POST', uploadType: LegacyFileSystem.FileSystemUploadType.MULTIPART,
-      fieldName: 'file', mimeType: file.mimeType,
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    result = await source.upload(`${getBaseUrl()}${location}`, {
+      httpMethod: 'POST',
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: file.mimeType,
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
     });
-  } catch {
+  } catch (error) {
+    if (__DEV__) console.error('Profile photo upload failed:', error);
     throw new NetworkError('Could not upload the image.');
-  } finally {
-    await LegacyFileSystem.deleteAsync(staged, { idempotent: true }).catch(() => undefined);
   }
+
+  notifySessionExpiredIfApplicable(result.status, true);
+
   if (result.status < 200 || result.status >= 300) {
-    notifySessionExpiredIfApplicable(result.status, true);
-    throw new ApiError(result.status, friendlyMessageForStatus(result.status));
+    let errorBody: unknown;
+    try {
+      errorBody = result.body ? JSON.parse(result.body) : undefined;
+    } catch {
+      errorBody = undefined;
+    }
+    throw new ApiError(result.status, friendlyMessageForStatus(result.status), errorBody);
   }
-  try { return JSON.parse(result.body) as { photoUrl: string }; }
-  catch { throw new NetworkError('Image upload completed, but its response was invalid.'); }
+
+  if (!result.body) {
+    throw new NetworkError('Image upload completed, but its response was invalid.');
+  }
+
+  try {
+    return JSON.parse(result.body) as { photoUrl: string };
+  } catch {
+    throw new NetworkError('Image upload completed, but its response was invalid.');
+  }
 }
 
 export function deleteProfilePhoto(token: string, role: 'INTERN' | 'COMPANY'): Promise<void> {
@@ -431,17 +454,22 @@ export type CvUploadResponse = {
 };
 
 export type CvFileToUpload = {
-  uri: string;
+  /** The exact File object returned by the platform picker. On Android this preserves
+   * the Storage Access Framework read grant that can be lost when reconstructing a File
+   * later from only its URI. */
+  source: File;
   name: string;
   mimeType: string;
 };
 
 /**
- * Uploads the intern's CV. Uses expo-file-system's File (a reference to the picked file,
- * not read into JS memory) and expo/fetch (spec-compliant FormData/streaming support) —
- * the legacy React Native {uri, name, type} FormData part shape is not supported by the
- * current networking stack. Content-Type is intentionally left unset so the multipart
- * boundary is generated automatically.
+ * Uploads the intern's CV using Expo FileSystem's native upload path.
+ *
+ * Android note: do not copy/reconstruct DocumentPicker cache URIs here. Expo Go can reject
+ * those paths with a missing READ permission even though the user just selected the file.
+ * The caller therefore passes the exact File object returned by File.pickFileAsync(), and
+ * File.upload() performs the multipart transfer natively without first reading the whole PDF
+ * through File.bytes()/FormData in JavaScript.
  */
 export async function uploadInternCv(
   token: string,
@@ -449,72 +477,24 @@ export async function uploadInternCv(
 ): Promise<CvUploadResponse> {
   const url = `${getBaseUrl()}/intern/profile/cv`;
 
-  const cacheRoot = LegacyFileSystem.cacheDirectory;
-
-  if (!cacheRoot) {
-    throw new NetworkError('Unable to prepare the CV for upload.');
-  }
-
-  const uploadDirectory = `${cacheRoot}pathora-cv-uploads/`;
-
-  const safeFileName =
-    file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'cv.pdf';
-
-  const stagedUri =
-    `${uploadDirectory}${Date.now()}-${safeFileName}`;
-
-  let response: LegacyFileSystem.FileSystemUploadResult;
-
+  let response: Awaited<ReturnType<File['upload']>>;
   try {
-    // Make sure our own app-controlled upload directory exists.
-    await LegacyFileSystem.makeDirectoryAsync(uploadDirectory, {
-      intermediates: true,
-    });
-
-    // Copy the document-provider URI into a location that FileSystem
-    // definitely owns and can read.
-    await LegacyFileSystem.copyAsync({
-      from: file.uri,
-      to: stagedUri,
-    });
-
-    // Defensive check before trying the network request.
-    const stagedFileInfo =
-      await LegacyFileSystem.getInfoAsync(stagedUri);
-
-    if (!stagedFileInfo.exists) {
-      throw new Error('The staged CV file could not be created.');
-    }
-
-    response = await LegacyFileSystem.uploadAsync(
-      url,
-      stagedUri,
-      {
-        httpMethod: 'POST',
-        uploadType:
-          LegacyFileSystem.FileSystemUploadType.MULTIPART,
-        fieldName: 'file',
-        mimeType: file.mimeType || 'application/pdf',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+    response = await file.source.upload(url, {
+      httpMethod: 'POST',
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: file.mimeType || 'application/pdf',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
       },
-    );
+    });
   } catch (error) {
-    console.error('CV staging/upload failed:', error);
+    console.error('CV upload failed:', error);
     throw new NetworkError();
-  } finally {
-    // The backend now owns its copy, so don't leave temporary PDFs
-    // accumulating in the phone's cache.
-    try {
-      await LegacyFileSystem.deleteAsync(stagedUri, {
-        idempotent: true,
-      });
-    } catch {
-      // Cache cleanup failure should never fail the upload itself.
-    }
   }
+
+  notifySessionExpiredIfApplicable(response.status, true);
 
   if (response.status < 200 || response.status >= 300) {
     let errorBody: unknown;

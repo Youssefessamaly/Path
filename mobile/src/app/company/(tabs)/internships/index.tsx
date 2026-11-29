@@ -1,3 +1,4 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 /**
  * Path · Company Internships
  * Phase 1 / Step 4 visual refresh.
@@ -12,7 +13,6 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -285,7 +285,7 @@ export default function CompanyInternshipsListRoute() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <PathoraKeyboardScrollView
         style={{ backgroundColor: PathoraColors.paper }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -407,7 +407,7 @@ export default function CompanyInternshipsListRoute() {
             )}
           </>
         )}
-      </ScrollView>
+      </PathoraKeyboardScrollView>
     </SafeAreaView>
   );
 }

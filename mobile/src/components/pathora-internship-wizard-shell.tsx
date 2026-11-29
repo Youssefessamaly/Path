@@ -1,5 +1,6 @@
+import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PathoraButton } from '@/components/pathora-button';
@@ -47,8 +48,8 @@ export function PathoraInternshipWizardShell({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        <PathoraKeyboardScrollView keyboardAvoidingParent
           ref={scrollRef}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
@@ -79,7 +80,7 @@ export function PathoraInternshipWizardShell({
             <Text style={styles.stepDescription}>{step === 4 && mode === 'edit' ? 'Review the details before saving.' : details.description}</Text>
           </View>
           <View style={styles.form}>{children}</View>
-        </ScrollView>
+        </PathoraKeyboardScrollView>
 
         {/* A dedicated footer replaces the floating company tab bar on create/edit routes. */}
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>

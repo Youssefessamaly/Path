@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
@@ -36,8 +37,46 @@ export function ProfilePhotoEditor({ role, initials, photoUrl, token, onSaved, s
     setError(null);
     try {
       if (source === 'files') {
-        // Keep the selected document in Expo's cache so the existing upload helper can
-        // copy it into its own multipart staging directory on iOS and Android.
+        if (Platform.OS === 'android') {
+          const picked = await File.pickFileAsync({
+            mimeTypes: ['image/jpeg', 'image/png'],
+            multipleFiles: false,
+          });
+          if (picked.canceled) return;
+
+          const file = picked.result;
+          if (typeof file.size === 'number' && file.size > 5 * 1024 * 1024) {
+            setError('The selected image is larger than 5 MB. Choose a smaller file.');
+            return;
+          }
+
+          const name = (file.name ?? '').toLowerCase();
+          const reportedMime = (file.type ?? '').toLowerCase();
+          const extension = (file.extension ?? '').toLowerCase();
+          const mimeType: 'image/jpeg' | 'image/png' | null =
+            reportedMime === 'image/png' || extension === '.png' || name.endsWith('.png')
+              ? 'image/png'
+              : reportedMime === 'image/jpeg' || reportedMime === 'image/jpg'
+                || extension === '.jpg' || extension === '.jpeg'
+                || name.endsWith('.jpg') || name.endsWith('.jpeg')
+                ? 'image/jpeg'
+                : null;
+
+          if (!mimeType) {
+            setError('Please select a JPEG or PNG image from Files.');
+            return;
+          }
+
+          setCandidate({
+            source: file,
+            uri: file.uri,
+            name: mimeType === 'image/png' ? 'path-logo.png' : 'path-profile.jpg',
+            mimeType,
+          });
+          return;
+        }
+
+        // iOS/web keep the existing DocumentPicker flow.
         const result = await DocumentPicker.getDocumentAsync({
           type: ['image/jpeg', 'image/png'],
           copyToCacheDirectory: true,
@@ -54,8 +93,6 @@ export function ProfilePhotoEditor({ role, initials, photoUrl, token, onSaved, s
           return;
         }
 
-        // Files providers are inconsistent about MIME metadata. Only accept JPEG/PNG,
-        // and never label an HEIC/WebP/PDF as JPEG just because it is an image.
         const name = (asset.name ?? '').toLowerCase();
         const reportedMime = (asset.mimeType ?? '').toLowerCase();
         const fromName = /\.png$/.test(name) ? 'image/png'
@@ -69,7 +106,14 @@ export function ProfilePhotoEditor({ role, initials, photoUrl, token, onSaved, s
           setError('Please select a JPEG or PNG image from Files.');
           return;
         }
-        setCandidate({ uri: asset.uri, name: mimeType === 'image/png' ? 'path-logo.png' : 'path-profile.jpg', mimeType });
+
+        const selected = new File(asset.uri);
+        setCandidate({
+          source: selected,
+          uri: asset.uri,
+          name: mimeType === 'image/png' ? 'path-logo.png' : 'path-profile.jpg',
+          mimeType,
+        });
         return;
       }
       if (source === 'camera') {
@@ -116,8 +160,13 @@ export function ProfilePhotoEditor({ role, initials, photoUrl, token, onSaved, s
         setError('This photo could not be converted to JPEG or PNG. Please choose another photo.');
         return;
       }
-      setCandidate({ uri: asset.uri, name: isPng ? 'path-logo.png' : 'path-profile.jpg',
-        mimeType: isPng ? 'image/png' : 'image/jpeg' });
+      const selected = new File(asset.uri);
+      setCandidate({
+        source: selected,
+        uri: asset.uri,
+        name: isPng ? 'path-logo.png' : 'path-profile.jpg',
+        mimeType: isPng ? 'image/png' : 'image/jpeg',
+      });
     } catch (cause) {
       // Preserve the underlying message during local development without logging image data.
       if (__DEV__) console.warn('[PATH photo picker]', cause);
@@ -153,7 +202,8 @@ export function ProfilePhotoEditor({ role, initials, photoUrl, token, onSaved, s
       await uploadProfilePhoto(token, role, candidate);
       setCandidate(null);
       await onSaved();
-    } catch {
+    } catch (cause) {
+      if (__DEV__) console.error('[PATH profile photo upload]', cause);
       setError('We could not upload this image. Your previous photo has been kept.');
     } finally { setSaving(false); }
   };
@@ -254,6 +304,7 @@ export function ProfilePhotoEditor({ role, initials, photoUrl, token, onSaved, s
             <Text style={styles.previewHint}>
               {company ? 'Your full logo will be visible.' : 'Your picture will be cropped to a circle.'}
             </Text>
+            {error ? <Text style={styles.previewError} accessibilityRole="alert">{error}</Text> : null}
             <Pressable style={styles.saveButton} disabled={saving} onPress={() => void save()}>
               <Text style={styles.saveText}>{saving ? 'Saving…' : 'Use this image'}</Text>
             </Pressable>
@@ -300,6 +351,7 @@ const styles = StyleSheet.create({
   fullPhoto: { width: '100%', maxWidth: 420, height: '65%' },
   previewImage: { width: 250, height: 250, borderRadius: 20, backgroundColor: '#FFFFFF' },
   previewHint: { color: '#DCE9E6', fontFamily: F.en.medium, fontSize: 13, textAlign: 'center' },
+  previewError: { color: '#FFD6D3', fontFamily: F.en.medium, fontSize: 12, textAlign: 'center', maxWidth: 300 },
   saveButton: { backgroundColor: '#FFFFFF', borderRadius: 13, width: '100%', padding: 15, alignItems: 'center' },
   saveText: { color: C.teal700, fontFamily: F.en.bold, fontSize: 14 },
   previewCancel: { padding: 10 },
