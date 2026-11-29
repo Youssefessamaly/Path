@@ -3,7 +3,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Alert,
   AppState,
   KeyboardAvoidingView,
   Platform,
@@ -22,8 +21,7 @@ import { ApiError, forgotPassword, NetworkError, verifyOtp } from '@/lib/api';
 
 const OTP_DISPLAY_SECONDS = 5 * 60;
 const OTP_LENGTH = 6;
-const REQUEST_RECEIVED_MESSAGE =
-  'If this email is linked to an active PATH account, a new code has been requested. Check your inbox and spam folder.';
+const RESEND_COOLDOWN_SECONDS = 30;
 
 function formatCountdown(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -38,6 +36,8 @@ export default function VerifyOtpScreen() {
   const [isCodeFocused, setIsCodeFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const [resendSecondsRemaining, setResendSecondsRemaining] = useState(0);
+  const resendDeadline = useRef<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState(OTP_DISPLAY_SECONDS);
   // This is a visual estimate. Only the server determines whether a code is valid.
@@ -88,15 +88,25 @@ export default function VerifyOtpScreen() {
     displayDeadline.current = Date.now() + OTP_DISPLAY_SECONDS * 1000;
 
     const interval = setInterval(() => {
+      const now = Date.now();
       const deadline = displayDeadline.current;
-      if (deadline === null) return;
-      setSecondsRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+      if (deadline !== null) {
+        setSecondsRemaining(Math.max(0, Math.ceil((deadline - now) / 1000)));
+      }
+      const nextResend = resendDeadline.current;
+      if (nextResend !== null) {
+        const remaining = Math.max(0, Math.ceil((nextResend - now) / 1000));
+        setResendSecondsRemaining(remaining);
+        if (remaining === 0) resendDeadline.current = null;
+      }
     }, 1000);
 
     return () => clearInterval(interval);
   }, []);
 
   const isCodeValid = code.length === OTP_LENGTH;
+  const isResendCoolingDown = resendSecondsRemaining > 0;
+  const isResendDisabled = isResending || isSubmitting || isResendCoolingDown;
   const isExpiredDisplay = secondsRemaining <= 0;
   const countdownProgress = `${(secondsRemaining / OTP_DISPLAY_SECONDS) * 100}%` as `${number}%`;
 
@@ -126,17 +136,19 @@ export default function VerifyOtpScreen() {
   };
 
   const handleResend = async () => {
-    if (isResending || !email) return;
+    if (isResendDisabled || !email) return;
+    if (resendDeadline.current !== null && Date.now() < resendDeadline.current) return;
     setSubmitError(null);
     setIsResending(true);
     try {
       await forgotPassword({ email });
-      displayDeadline.current = Date.now() + OTP_DISPLAY_SECONDS * 1000;
+      const now = Date.now();
+      displayDeadline.current = now + OTP_DISPLAY_SECONDS * 1000;
+      resendDeadline.current = now + RESEND_COOLDOWN_SECONDS * 1000;
       setSecondsRemaining(OTP_DISPLAY_SECONDS);
+      setResendSecondsRemaining(RESEND_COOLDOWN_SECONDS);
       setCode('');
-      Alert.alert('Request received', REQUEST_RECEIVED_MESSAGE, [
-        { text: 'OK', onPress: () => codeInputRef.current?.focus() },
-      ]);
+      codeInputRef.current?.focus();
     } catch (error) {
       if (error instanceof ApiError) {
         setSubmitError(error.status === 503
@@ -270,10 +282,32 @@ export default function VerifyOtpScreen() {
           />
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Did not receive a code? </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Request another verification code" onPress={handleResend} hitSlop={8} disabled={isResending}>
-              <Text style={styles.footerLink}>{isResending ? 'Requesting…' : 'Resend code'}</Text>
-            </Pressable>
+            {isResendCoolingDown ? (
+              <View style={styles.resendConfirmation}>
+                <View style={styles.footer} accessibilityLiveRegion="polite">
+                  <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} size={16} tintColor={PathoraColors.teal700} />
+                  <Text style={styles.resendSent}>Code sent</Text>
+                </View>
+                <Text style={styles.resendCountdown} accessibilityLabel={`Resend available in ${resendSecondsRemaining} seconds`}>
+                  Resend code in {formatCountdown(resendSecondsRemaining)}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.footerText}>Did not receive a code? </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Request another verification code"
+                  accessibilityState={{ disabled: isResendDisabled, busy: isResending }}
+                  onPress={handleResend}
+                  hitSlop={8}
+                  disabled={isResendDisabled}>
+                  <Text style={[styles.footerLink, isResendDisabled && styles.resendDisabled]}>
+                    {isResending ? 'Requesting…' : 'Resend code'}
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </View>
           <Text style={styles.inboxHint}>Also check your spam or promotions folder and confirm the email used to register.</Text>
         </PathoraKeyboardScrollView>
@@ -327,12 +361,10 @@ const styles = StyleSheet.create({
   codeCursor: { width: 2, height: 24, borderRadius: 2, backgroundColor: PathoraColors.teal600 },
   codePlaceholder: { width: 2, height: 24 },
   codeNativeInput: {
-    ...StyleSheet.absoluteFill,
-    width: '100%',
-    height: '100%',
-    color: 'transparent',
-    backgroundColor: 'transparent',
-    fontSize: 20,
+    ...StyleSheet.absoluteFill, width: '100%', height: '100%',
+    color: 'transparent', backgroundColor: 'transparent', fontSize: 20,
+    // The custom digit cells render the code. Hide the native overlay on Android
+    // without removing its touch target, keyboard focus or accessibility props.
     opacity: Platform.OS === 'android' ? 0 : 1,
   },
   codeHelper: { marginTop: 10, fontFamily: PathoraFonts.en.regular, fontSize: 11.5, lineHeight: 18, color: PathoraColors.textSecondary },
@@ -341,5 +373,9 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: 2 },
   footerText: { fontFamily: PathoraFonts.en.regular, fontSize: 13.5, color: PathoraColors.textSecondary },
   footerLink: { fontFamily: PathoraFonts.en.bold, fontSize: 13.5, color: PathoraColors.teal600 },
+  resendConfirmation: { alignItems: 'center', gap: 5 },
+  resendSent: { fontFamily: PathoraFonts.en.bold, fontSize: 13.5, color: PathoraColors.teal700 },
+  resendCountdown: { fontFamily: PathoraFonts.en.medium, fontSize: 12.5, color: PathoraColors.textSecondary, fontVariant: ['tabular-nums'] },
+  resendDisabled: { color: PathoraColors.textSecondary },
   inboxHint: { fontFamily: PathoraFonts.en.regular, fontSize: 11.5, lineHeight: 18, color: PathoraColors.textSecondary, textAlign: 'center', marginTop: 10 },
 });
