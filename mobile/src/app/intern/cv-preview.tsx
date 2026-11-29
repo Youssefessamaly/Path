@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import * as FileSystemLegacy from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -17,7 +17,8 @@ export default function CvPreviewScreen() {
   const { fileName } = useLocalSearchParams<{ fileName?: string }>();
   const { token } = useAuth();
 
-  const [fileUri, setFileUri] = useState<string | null>(null);
+  const [cvFile, setCvFile] = useState<File | null>(null);
+  const fileUri = cvFile?.uri ?? null;
   const [isLoading, setIsLoading] = useState(true);
   const [isOpeningAndroid, setIsOpeningAndroid] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,14 +27,14 @@ export default function CvPreviewScreen() {
       router.replace('/intern/profile');
   };
 
-  const openAndroidViewer = useCallback(async (uri: string) => {
+  const openAndroidViewer = useCallback(async (file: File) => {
     setIsOpeningAndroid(true);
 
     try {
-      const contentUri = await FileSystemLegacy.getContentUriAsync(uri);
-      await Linking.openURL(contentUri);
+      // Use a typed native PDF preview instead of opening a generic content URI.
+      await file.preview({ mimeType: 'application/pdf', title: 'CV preview' });
     } catch {
-      setError('No PDF viewer is available on this device.');
+      setError('Unable to open your CV. Make sure a PDF viewer is installed on this device.');
     } finally {
       setIsOpeningAndroid(false);
     }
@@ -47,10 +48,10 @@ export default function CvPreviewScreen() {
     try {
       const file = await downloadInternCv(token);
 
-      setFileUri(file.uri);
+      setCvFile(file);
 
       if (Platform.OS === 'android') {
-        await openAndroidViewer(file.uri);
+        await openAndroidViewer(file);
       }
     } catch (loadError) {
       setError(describeOnboardingError(loadError));
@@ -61,7 +62,7 @@ export default function CvPreviewScreen() {
 
   const handleRetry = () => {
     setError(null);
-    setFileUri(null);
+    setCvFile(null);
     setIsLoading(true);
 
     void loadCv();
@@ -80,10 +81,10 @@ export default function CvPreviewScreen() {
           return;
         }
 
-        setFileUri(file.uri);
+        setCvFile(file);
 
         if (Platform.OS === 'android') {
-          await openAndroidViewer(file.uri);
+          await openAndroidViewer(file);
         }
       })
       .catch((loadError) => {
@@ -140,8 +141,8 @@ export default function CvPreviewScreen() {
               label={isOpeningAndroid ? 'Opening…' : 'Open CV'}
               variant="primary"
               onPress={() => {
-                if (fileUri) {
-                  void openAndroidViewer(fileUri);
+                if (cvFile) {
+                  void openAndroidViewer(cvFile);
                 }
               }}
               disabled={!fileUri || isOpeningAndroid}
