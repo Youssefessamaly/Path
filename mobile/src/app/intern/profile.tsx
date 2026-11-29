@@ -1,6 +1,6 @@
 /**
  * Path · Student Profile — Phase 1 / Step 8
- * Visual refresh only. Real backend profile, onboarding edit flow, CV viewer and sign-out
+ * Visual refresh only. Real backend profile, onboarding edit flow, CV viewer and profile data
  * are unchanged. Bottom safe-area is deliberately excluded for floating tab navigation.
  */
 import { useCallback, useState, type ReactNode } from 'react';
@@ -17,7 +17,7 @@ import {
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AccountManagementActions } from '@/components/account-management-actions';
+import { AccountSettingsButton } from '@/components/account-settings-button';
 import { ProfilePhotoEditor } from '@/components/profile-photo-editor';
 import { PathoraPageHeader } from '@/components/pathora-page-header';
 import { PathoraProfileState } from '@/components/pathora-profile-state';
@@ -83,7 +83,7 @@ function SkillPill({ label, detected = false }: { label: string; detected?: bool
 
 export default function InternProfileRoute() {
   const router = useRouter();
-  const { user, token, signOut } = useAuth();
+  const { user, token } = useAuth();
   const [profile, setProfile] = useState<InternProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -134,11 +134,6 @@ export default function InternProfileRoute() {
     if (!profile?.cvFileName) return;
     router.push({ pathname: '/cv-preview', params: { fileName: profile.cvFileName } });
   };
-  const logOut = async () => {
-    // The intern tab guard redirects to Welcome when the session is cleared.
-    // No stack-pop action is needed (and a tab may have no stack to pop).
-    await signOut();
-  };
 
   if (loading || error || !profile) {
     return (
@@ -151,6 +146,7 @@ export default function InternProfileRoute() {
           loadingLabel="Loading your profile…"
           errorMessage={error ?? 'Unable to load your profile.'}
           onRetry={() => void load()}
+          action={<AccountSettingsButton onPress={() => router.push('/account/settings')} />}
         />
       </SafeAreaView>
     );
@@ -173,7 +169,7 @@ export default function InternProfileRoute() {
         style={{ backgroundColor: C.paper }}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}>
-        <PathoraPageHeader eyebrow="STUDENT WORKSPACE" title="My profile" subtitle="The person behind the application." />
+        <PathoraPageHeader eyebrow="STUDENT WORKSPACE" title="My profile" subtitle="The person behind the application." action={<AccountSettingsButton onPress={() => router.push('/account/settings')} />} />
 
         <Animated.View entering={FadeInDown.duration(300).reduceMotion(ReduceMotion.System)} style={styles.identityCard}>
           <View style={styles.identityTop}>
@@ -304,14 +300,6 @@ export default function InternProfileRoute() {
             )}
           </SectionCard>
         )}
-
-        <SectionCard title="Account settings" icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}>
-          <AccountManagementActions
-            accountType="student"
-            onLogOut={() => void logOut()}
-            onDelete={() => router.push('/account/delete')}
-          />
-        </SectionCard>
       </ScrollView>
     </SafeAreaView>
   );

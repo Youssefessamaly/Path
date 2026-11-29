@@ -21,7 +21,7 @@ import { describeOnboardingError } from '@/lib/onboarding';
  */
 function ApprovalRejectedScreen() {
   const router = useRouter();
-  const { token, signOut } = useAuth();
+  const { token } = useAuth();
 
   const [status, setStatus] = useState<CompanyApprovalStatus | null>(null);
   const [reviewedAt, setReviewedAt] = useState<string | null>(null);
@@ -69,11 +69,6 @@ function ApprovalRejectedScreen() {
     setIsChecking(false);
   };
 
-  const handleSignOut = async () => {
-    // OnboardingGuard redirects signed-out users to Welcome.
-    await signOut();
-  };
-
   return (
     <PathoraSplitSafeArea>
       <PathoraDetailHeader standalone eyebrow="COMPANY WORKSPACE" title="Review status" />
@@ -114,16 +109,9 @@ function ApprovalRejectedScreen() {
             style={styles.actionButton}
           />
           <PathoraButton
-            label="Delete account"
+            label="Settings"
             variant="secondary"
-            onPress={() => router.push('/account/delete')}
-            disabled={isChecking}
-            style={styles.actionButton}
-          />
-          <PathoraButton
-            label="Log out"
-            variant="secondary"
-            onPress={handleSignOut}
+            onPress={() => router.push('/account/settings')}
             disabled={isChecking}
             style={styles.actionButton}
           />

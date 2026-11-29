@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { PathoraButton } from '@/components/pathora-button';
@@ -13,13 +14,14 @@ type Props = {
   loadingLabel: string;
   errorMessage?: string;
   onRetry?: () => void;
+  action?: ReactNode;
 };
 
 /** Unified, readable loading/error state for intern and company profile tabs. */
-export function PathoraProfileState({ eyebrow, title, subtitle, loading, loadingLabel, errorMessage, onRetry }: Props) {
+export function PathoraProfileState({ eyebrow, title, subtitle, loading, loadingLabel, errorMessage, onRetry, action }: Props) {
   return (
     <View style={styles.page}>
-      <PathoraPageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} />
+      <PathoraPageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} action={action} />
       <View style={styles.card}>
         {loading ? (
           <>

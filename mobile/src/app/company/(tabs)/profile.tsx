@@ -1,7 +1,7 @@
 /**
  * Path · Company Profile — Phase 1 / Step 8
  * Visual refresh only. Uses the existing company profile, approval API, edit-onboarding
- * route and sign-out behavior. Keeps full-bleed content beneath floating tabs.
+ * route. Account management lives in Settings. Keeps full-bleed content beneath floating tabs.
  */
 import { useCallback, useState, type ReactNode } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -17,7 +17,7 @@ import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CompanyApprovalBadge } from '@/components/company-approval-badge';
-import { AccountManagementActions } from '@/components/account-management-actions';
+import { AccountSettingsButton } from '@/components/account-settings-button';
 import { ProfileAvatar } from '@/components/profile-avatar';
 import { ProfilePhotoEditor } from '@/components/profile-photo-editor';
 import { PathoraPageHeader } from '@/components/pathora-page-header';
@@ -78,7 +78,7 @@ const APPROVAL_DESCRIPTIONS: Record<CompanyApprovalStatus, string> = {
 
 export default function CompanyProfileRoute() {
   const router = useRouter();
-  const { user, token, signOut } = useAuth();
+  const { user, token } = useAuth();
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [approval, setApproval] = useState<CompanyApprovalStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,10 +104,6 @@ export default function CompanyProfileRoute() {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const editProfile = () => router.push('/company/onboarding/company');
-  const logOut = async () => {
-    // The company tab guard owns signed-out navigation.
-    await signOut();
-  };
 
   if (loading || error || !profile) {
     return (
@@ -120,6 +116,7 @@ export default function CompanyProfileRoute() {
           loadingLabel="Loading company details…"
           errorMessage={error ?? 'Unable to load your company profile.'}
           onRetry={() => void load()}
+          action={<AccountSettingsButton onPress={() => router.push('/account/settings')} />}
         />
       </SafeAreaView>
     );
@@ -140,7 +137,7 @@ export default function CompanyProfileRoute() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
         style={{ backgroundColor: C.paper }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <PathoraPageHeader eyebrow="COMPANY WORKSPACE" title="Company profile" subtitle="Your team is present on Path." />
+        <PathoraPageHeader eyebrow="COMPANY WORKSPACE" title="Company profile" subtitle="Your team is present on Path." action={<AccountSettingsButton onPress={() => router.push('/account/settings')} />} />
 
         <Animated.View entering={FadeInDown.duration(300).reduceMotion(ReduceMotion.System)} style={styles.identityCard}>
           <View style={styles.identityTop}>
@@ -207,14 +204,6 @@ export default function CompanyProfileRoute() {
               <Text style={styles.websiteValue} selectable>{profile.website}</Text>
             </View>
           )}
-        </SectionCard>
-
-        <SectionCard title="Account settings" icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}>
-          <AccountManagementActions
-            accountType="company"
-            onLogOut={() => void logOut()}
-            onDelete={() => router.push('/account/delete')}
-          />
         </SectionCard>
       </ScrollView>
     </SafeAreaView>

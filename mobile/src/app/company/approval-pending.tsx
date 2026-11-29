@@ -21,7 +21,7 @@ import { describeOnboardingError } from '@/lib/onboarding';
  */
 function ApprovalPendingScreen() {
   const router = useRouter();
-  const { token, signOut } = useAuth();
+  const { token } = useAuth();
 
   const [status, setStatus] = useState<CompanyApprovalStatus | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
@@ -72,11 +72,6 @@ function ApprovalPendingScreen() {
     setIsChecking(false);
   };
 
-  const handleSignOut = async () => {
-    // OnboardingGuard redirects signed-out users to Welcome.
-    await signOut();
-  };
-
   return (
     <PathoraSplitSafeArea>
       <PathoraDetailHeader standalone eyebrow="COMPANY WORKSPACE" title="Under review" />
@@ -118,16 +113,9 @@ function ApprovalPendingScreen() {
             style={styles.actionButton}
           />
           <PathoraButton
-            label="Delete account"
+            label="Settings"
             variant="secondary"
-            onPress={() => router.push('/account/delete')}
-            disabled={isChecking}
-            style={styles.actionButton}
-          />
-          <PathoraButton
-            label="Log out"
-            variant="secondary"
-            onPress={handleSignOut}
+            onPress={() => router.push('/account/settings')}
             disabled={isChecking}
             style={styles.actionButton}
           />
