@@ -61,7 +61,7 @@ export function LoginPage() {
     <div className="login-page">
       <div className="login-card card">
         <div className="login-logo">
-          <strong>PATHORA</strong>
+          <strong>PATH</strong>
           <span>Admin Portal</span>
         </div>
 

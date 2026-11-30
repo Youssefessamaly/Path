@@ -68,7 +68,7 @@ export function AdminShell() {
           >
             <span className="admin-sidebar-mark">P</span>
             <span className="admin-sidebar-brand-text">
-              <strong>PATHORA</strong>
+              <strong>PATH</strong>
               <span>Admin Portal</span>
             </span>
           </button>
