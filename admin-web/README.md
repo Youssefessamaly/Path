@@ -1,7 +1,8 @@
 # Pathora Admin Portal
 
-Internal web portal for the Pathora admin team. Covers one workflow for this MVP: reviewing
-company registration requests (PENDING / APPROVED / REJECTED) and approving or rejecting them.
+Internal web portal for the Pathora admin team: a platform dashboard, full user and company
+rosters (with suspend/reactivate), the original company registration review queue (PENDING /
+APPROVED / REJECTED), and an audit log of every sensitive admin action.
 
 This is a separate app from the React Native mobile app — admins are never part of the mobile
 experience. It talks to the same backend as the mobile app, using only the existing
@@ -87,6 +88,7 @@ logged, written to a cookie, or put in a URL.
 
 ## Scope
 
-Deliberately limited to company-request review. No analytics, user management, internship or
-applicant moderation, messaging, or settings pages exist in this portal — see the project's
-MVP milestone notes if you're looking for those.
+Overview dashboard, user management (list/search/filter/suspend/reactivate), company management
+(list/search/filter/detail/internships/suspend/reactivate), the original company-request review
+queue, and an audit log. Internship/application management, moderation, and finer-grained
+analytics are a planned follow-up — see the project's milestone notes.

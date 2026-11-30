@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,8 @@ public interface InternshipApplicationRepository extends JpaRepository<Internshi
     /** Used to freeze an internship's application questions once it has received any
      *  application at all — see InternshipApplicationQuestionService. */
     boolean existsByInternshipId(UUID internshipId);
+
+    long countByInternshipId(UUID internshipId);
 
     List<InternshipApplication> findAllByInternProfileIdOrderByAppliedAtDesc(UUID internProfileId);
 
@@ -51,4 +54,49 @@ public interface InternshipApplicationRepository extends JpaRepository<Internshi
      *  summary list (ScreeningService) so it never loads an internship's full applicant list
      *  at once. */
     Page<InternshipApplication> findByInternshipIdOrderByAppliedAtDesc(UUID internshipId, Pageable pageable);
+
+    long countByStatus(ApplicationStatus status);
+
+    long countByAppliedAtGreaterThanEqual(OffsetDateTime appliedAfter);
+
+    Page<InternshipApplication> findAllByOrderByAppliedAtDesc(Pageable pageable);
+
+    /**
+     * Admin application search: every filter is optional (null = no filter on that field).
+     * Deliberately takes internshipId/internProfileId rather than joining on company/title —
+     * AdminApplicationService resolves those names from InternshipRepository/UserRepository
+     * lookups and filters by id here, keeping this query simple and index-friendly.
+     */
+    @Query("select a from InternshipApplication a "
+            + "where (:internshipId is null or a.internshipId = :internshipId) "
+            + "and (:internProfileId is null or a.internProfileId = :internProfileId) "
+            + "and (:status is null or a.status = :status) "
+            + "order by a.appliedAt desc")
+    Page<InternshipApplication> search(
+            @Param("internshipId") UUID internshipId,
+            @Param("internProfileId") UUID internProfileId,
+            @Param("status") ApplicationStatus status,
+            Pageable pageable);
+
+    /** Admin analytics: daily application counts since a cutoff — see
+     *  UserRepository.countRegistrationsByDayAndRole for why the ::date cast is used. */
+    @Query(value = """
+            SELECT (date_trunc('day', applied_at))::date AS day, COUNT(*) AS cnt
+            FROM internship_applications
+            WHERE applied_at >= :since
+            GROUP BY day
+            ORDER BY day
+            """, nativeQuery = true)
+    List<Object[]> countApplicationsByDay(@Param("since") OffsetDateTime since);
+
+    /** Admin analytics: company activity leaderboard by applications received, most-active
+     *  first. Pageable both limits (top N) and offsets — pass PageRequest.of(0, limit). */
+    @Query(value = """
+            SELECT i.company_profile_id, COUNT(a.id) AS cnt
+            FROM internship_applications a
+            JOIN internships i ON i.id = a.internship_id
+            GROUP BY i.company_profile_id
+            ORDER BY cnt DESC
+            """, nativeQuery = true)
+    List<Object[]> topCompaniesByApplicationCount(Pageable pageable);
 }

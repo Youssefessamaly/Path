@@ -34,7 +34,7 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (!isInitializing && isAuthenticated) {
-    return <Navigate to="/requests" replace />
+    return <Navigate to="/overview" replace />
   }
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !isSubmitting
@@ -49,7 +49,7 @@ export function LoginPage() {
     setIsSubmitting(true)
     try {
       await login(email.trim(), password)
-      navigate('/requests', { replace: true })
+      navigate('/overview', { replace: true })
     } catch (loginError) {
       setError(describeLoginError(loginError))
     } finally {
@@ -61,7 +61,7 @@ export function LoginPage() {
     <div className="login-page">
       <div className="login-card card">
         <div className="login-logo">
-          <strong>PATHORA</strong>
+          <strong>PATH</strong>
           <span>Admin Portal</span>
         </div>
 
