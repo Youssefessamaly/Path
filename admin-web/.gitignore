@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Playwright e2e output — regenerated every run, never useful to commit.
+test-results
+playwright-report
+blob-report
+playwright/.cache
+
 # Local environment overrides — never commit a real VITE_API_BASE_URL deployment value this
 # way by accident. .env.example stays tracked as the template.
 .env
