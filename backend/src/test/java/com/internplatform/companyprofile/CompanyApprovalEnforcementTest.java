@@ -40,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -341,6 +342,33 @@ class CompanyApprovalEnforcementTest {
 
         mockMvc.perform(get("/api/v1/company/internships/" + internship.getId() + "/applications").with(asUser(user)))
                 .andExpect(status().isForbidden());
+    }
+
+    // ===== SUSPENDED: blocked exactly like REJECTED, but reported to the mobile app AS
+    // REJECTED — the published app's CompanyApprovalStatus type predates SUSPENDED (added for
+    // the admin portal) and has no fourth case to render. See CompanyProfileService
+    // .getApprovalStatus. =====
+
+    @Test
+    void suspendedCompanyApprovalStatusReportsAsRejectedForMobileCompatibility() throws Exception {
+        User user = createUser(Role.COMPANY);
+        CompanyProfile profile = createCompanyWithStatus(user, ApprovalStatus.SUSPENDED);
+        Internship internship = createInternship(profile);
+
+        mockMvc.perform(get("/api/v1/company/approval-status").with(asUser(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        mockMvc.perform(post("/api/v1/company/internships/" + internship.getId() + "/close").with(asUser(user)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/company/internships/" + internship.getId() + "/applications").with(asUser(user)))
+                .andExpect(status().isForbidden());
+
+        // The real status is never lost — it's only the mobile-facing projection that collapses
+        // it to REJECTED. The underlying row keeps recording SUSPENDED.
+        assertThat(companyProfileRepository.findById(profile.getId()).orElseThrow().getApprovalStatus())
+                .isEqualTo(ApprovalStatus.SUSPENDED);
     }
 
     // ===== APPROVED: unaffected =====

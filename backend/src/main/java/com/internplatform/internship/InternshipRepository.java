@@ -53,4 +53,20 @@ public interface InternshipRepository extends JpaRepository<Internship, UUID> {
             @Param("status") InternshipStatus status,
             @Param("titlePattern") String titlePattern,
             Pageable pageable);
+
+    /** Admin analytics: daily internship-posting counts since a cutoff — see
+     *  UserRepository.countRegistrationsByDayAndRole for why the ::date cast is used. */
+    @Query(value = """
+            SELECT (date_trunc('day', created_at))::date AS day, COUNT(*) AS cnt
+            FROM internships
+            WHERE created_at >= :since
+            GROUP BY day
+            ORDER BY day
+            """, nativeQuery = true)
+    List<Object[]> countPostingsByDay(@Param("since") OffsetDateTime since);
+
+    /** Admin analytics: company activity leaderboard by internship count, most-active first.
+     *  Pageable both limits (top N) and offsets — pass PageRequest.of(0, limit). */
+    @Query("select i.companyProfileId, count(i) from Internship i group by i.companyProfileId order by count(i) desc")
+    List<Object[]> topCompaniesByInternshipCount(Pageable pageable);
 }

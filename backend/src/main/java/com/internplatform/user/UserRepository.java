@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,4 +41,20 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("enabled") Boolean enabled,
             @Param("emailPattern") String emailPattern,
             Pageable pageable);
+
+    /**
+     * Admin analytics: daily registration counts per role since a cutoff, for the
+     * registrations-over-time / intern-vs-company-growth charts (see AdminAnalyticsService).
+     * Each row is [java.sql.Date day, String role, Number count]. The ::date cast gives a
+     * predictable JDBC type (java.sql.Date) regardless of the timestamptz column's time-zone
+     * handling — see InternshipRepository/InternshipApplicationRepository's equivalents.
+     */
+    @Query(value = """
+            SELECT (date_trunc('day', created_at))::date AS day, role, COUNT(*) AS cnt
+            FROM users
+            WHERE created_at >= :since
+            GROUP BY day, role
+            ORDER BY day
+            """, nativeQuery = true)
+    List<Object[]> countRegistrationsByDayAndRole(@Param("since") OffsetDateTime since);
 }

@@ -42,15 +42,31 @@ public class CompanyProfileService {
         return toResponse(profile);
     }
 
-    /** Deliberately NOT gated by CompanyApprovalGuard — a PENDING or REJECTED company must be
-     *  able to check its own status (that is the whole point of the status existing). Any
-     *  ACTIVE company member may check it, same as getProfile above. */
+    /**
+     * Deliberately NOT gated by CompanyApprovalGuard — a PENDING or REJECTED company must be
+     * able to check its own status (that is the whole point of the status existing). Any
+     * ACTIVE company member may check it, same as getProfile above.
+     *
+     * SUSPENDED is deliberately never returned here: it's reported as REJECTED instead. The
+     * published mobile app's CompanyApprovalStatus type (mobile/src/lib/api.ts) is a closed
+     * 'PENDING' | 'APPROVED' | 'REJECTED' union that predates the admin portal's SUSPENDED
+     * status (added for Admin Portal company management) — an already-live app has no way to
+     * render a fourth value, and REJECTED already drives the correct "not approved, blocked
+     * from marketplace features" UX on that side. The real distinction (never-approved vs.
+     * approved-then-suspended) stays fully visible to admins; it just isn't a mobile API
+     * concern. See CompanyApprovalGuard, which blocks marketplace access identically for both.
+     */
     @Transactional(readOnly = true)
     public CompanyApprovalStatusResponse getApprovalStatus(UUID userId) {
         CompanyProfile profile = companyAccessResolver.findActiveMember(userId)
                 .flatMap(companyAccessResolver::findCompanyProfile)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Company profile not found"));
-        return new CompanyApprovalStatusResponse(profile.getApprovalStatus(), profile.getApprovalReviewedAt());
+
+        ApprovalStatus mobileFacingStatus = profile.getApprovalStatus() == ApprovalStatus.SUSPENDED
+                ? ApprovalStatus.REJECTED
+                : profile.getApprovalStatus();
+
+        return new CompanyApprovalStatusResponse(mobileFacingStatus, profile.getApprovalReviewedAt());
     }
 
     /**

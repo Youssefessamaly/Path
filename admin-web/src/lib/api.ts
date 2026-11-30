@@ -406,3 +406,179 @@ export function listAuditLog(
 ): Promise<Page<AdminAuditLogEntry>> {
   return request<Page<AdminAuditLogEntry>>('GET', `/admin/audit-log${buildQuery(params)}`)
 }
+
+// ===== Internships =====
+
+export type AdminInternshipDetail = {
+  id: string
+  companyProfileId: string
+  companyName: string | null
+  companyApprovalStatus: ApprovalStatus | null
+  title: string
+  description: string
+  location: string
+  workMode: 'ONSITE' | 'HYBRID' | 'REMOTE'
+  applicationDeadline: string
+  startDate: string | null
+  durationMonths: number | null
+  status: 'OPEN' | 'CLOSED'
+  applicationMethod: 'INTERNAL' | 'EXTERNAL'
+  externalApplicationUrl: string | null
+  skills: { id: string; name: string }[]
+  targetMajors: string[]
+  minimumAcademicYear: number | null
+  applicationCount: number
+  pastDeadlineStillOpen: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type ListInternshipsParams = {
+  companyProfileId?: string
+  status?: 'OPEN' | 'CLOSED'
+  search?: string
+  page?: number
+  size?: number
+}
+
+export function listInternships(params: ListInternshipsParams = {}): Promise<Page<AdminInternshipListItem>> {
+  return request<Page<AdminInternshipListItem>>('GET', `/admin/internships${buildQuery(params)}`)
+}
+
+export function getInternship(internshipId: string): Promise<AdminInternshipDetail> {
+  return request<AdminInternshipDetail>('GET', `/admin/internships/${internshipId}`)
+}
+
+export function closeInternship(internshipId: string): Promise<AdminInternshipDetail> {
+  return request<AdminInternshipDetail>('PATCH', `/admin/internships/${internshipId}/close`)
+}
+
+// ===== Applications (read-only — the platform's own company-driven status workflow is never
+// overridden from here) =====
+
+export type AdminApplicationListItem = {
+  id: string
+  internshipId: string
+  internshipTitle: string | null
+  companyProfileId: string | null
+  companyName: string | null
+  internProfileId: string
+  applicantName: string | null
+  applicantEmail: string | null
+  status: 'APPLIED' | 'ACCEPTED' | 'REJECTED'
+  appliedAt: string
+}
+
+export type AdminApplicationDetail = AdminApplicationListItem & {
+  coverLetter: string | null
+  interestReason: string | null
+  linkedinUrl: string | null
+  portfolioUrl: string | null
+  cvFileName: string | null
+  cvUploadedAt: string | null
+  aiAnalysisConsent: boolean
+  updatedAt: string
+}
+
+export type ListApplicationsParams = {
+  internshipId?: string
+  internProfileId?: string
+  status?: 'APPLIED' | 'ACCEPTED' | 'REJECTED'
+  page?: number
+  size?: number
+}
+
+export function listApplications(params: ListApplicationsParams = {}): Promise<Page<AdminApplicationListItem>> {
+  return request<Page<AdminApplicationListItem>>('GET', `/admin/applications${buildQuery(params)}`)
+}
+
+export function getApplication(applicationId: string): Promise<AdminApplicationDetail> {
+  return request<AdminApplicationDetail>('GET', `/admin/applications/${applicationId}`)
+}
+
+// ===== Analytics =====
+
+export type AdminAnalytics = {
+  timeRangeDays: number
+  registrationTrend: { date: string; internCount: number; companyCount: number }[]
+  internshipPostingTrend: { date: string; count: number }[]
+  applicationTrend: { date: string; count: number }[]
+  applicationStatusDistribution: { applied: number; accepted: number; rejected: number }
+  mostRequiredSkills: { skillId: string; name: string; internshipCount: number }[]
+  topCompaniesByInternships: { companyProfileId: string; companyName: string | null; count: number }[]
+  topCompaniesByApplications: { companyProfileId: string; companyName: string | null; count: number }[]
+}
+
+export function getAnalytics(days = 30): Promise<AdminAnalytics> {
+  return request<AdminAnalytics>('GET', `/admin/analytics${buildQuery({ days })}`)
+}
+
+/** A plain <a href> navigation can't carry the Authorization header this app's Bearer-token
+ *  session relies on, so the export is fetched as a blob through the same authenticated path
+ *  as every other request, and the caller triggers the save itself. */
+export async function downloadExportCsv(
+  kind: 'users' | 'companies' | 'internships' | 'applications',
+  params: Record<string, string | number | boolean | undefined> = {},
+): Promise<Blob> {
+  const token = getStoredToken()
+  const response = await fetch(`${API_BASE_URL}/admin/export/${kind}.csv${buildQuery(params)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!response.ok) {
+    throw new ApiError(response.status, 'Unable to generate the export. Please try again.')
+  }
+  return response.blob()
+}
+
+// ===== Moderation flags (admin-raised — PATH has no end-user "report" feature today) =====
+
+export type ModerationTargetType = 'USER' | 'COMPANY_PROFILE' | 'INTERNSHIP'
+export type ModerationFlagStatus = 'OPEN' | 'RESOLVED'
+
+export type ModerationFlag = {
+  id: string
+  targetType: ModerationTargetType
+  targetId: string
+  targetLabel: string | null
+  raisedByAdminId: string
+  raisedByAdminEmail: string | null
+  note: string
+  status: ModerationFlagStatus
+  resolvedByAdminId: string | null
+  resolvedByAdminEmail: string | null
+  resolvedAt: string | null
+  resolutionNote: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export function listModerationFlags(
+  params: { status?: ModerationFlagStatus; page?: number; size?: number } = {},
+): Promise<Page<ModerationFlag>> {
+  return request<Page<ModerationFlag>>('GET', `/admin/moderation-flags${buildQuery(params)}`)
+}
+
+export function createModerationFlag(payload: {
+  targetType: ModerationTargetType
+  targetId: string
+  note: string
+}): Promise<ModerationFlag> {
+  return request<ModerationFlag>('POST', '/admin/moderation-flags', payload)
+}
+
+export function resolveModerationFlag(flagId: string, resolutionNote: string): Promise<ModerationFlag> {
+  return request<ModerationFlag>('PATCH', `/admin/moderation-flags/${flagId}/resolve`, { resolutionNote })
+}
+
+// ===== Settings (read-only, no secrets) =====
+
+export type AdminSettings = {
+  aiEvidenceAnalysisMode: string
+  aiEvidenceAnalysisPrivacyReviewPassed: boolean
+  aiRubricDraftMode: string
+  supportNotificationEmail: string
+}
+
+export function getSettings(): Promise<AdminSettings> {
+  return request<AdminSettings>('GET', '/admin/settings')
+}
