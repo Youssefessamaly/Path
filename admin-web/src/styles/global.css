@@ -260,6 +260,11 @@ a {
   color: var(--pathora-error);
 }
 
+.badge-suspended {
+  background: var(--pathora-border);
+  color: var(--pathora-text-secondary);
+}
+
 /* ===== Forms ===== */
 
 .field {
@@ -589,4 +594,195 @@ a {
 .banner-error {
   background: var(--pathora-error-tint);
   color: var(--pathora-error);
+}
+
+/* ===== Stat cards (Overview) ===== */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--pathora-space-4);
+  margin-bottom: var(--pathora-space-8);
+}
+
+.stat-card {
+  background: var(--pathora-surface);
+  border: 1px solid var(--pathora-border);
+  border-radius: var(--pathora-radius-lg);
+  padding: var(--pathora-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stat-card .stat-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pathora-text-tertiary);
+}
+
+.stat-card .stat-value {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--pathora-ink-900);
+}
+
+.stat-card .stat-sub {
+  font-size: 12.5px;
+  color: var(--pathora-text-secondary);
+}
+
+.stat-card.stat-card-attention .stat-value {
+  color: var(--pathora-warning);
+}
+
+.section-heading {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--pathora-ink-900);
+  margin: var(--pathora-space-8) 0 var(--pathora-space-4);
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pathora-space-2);
+}
+
+.recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pathora-space-4);
+  padding: var(--pathora-space-3) var(--pathora-space-4);
+  border-bottom: 1px solid var(--pathora-border);
+  font-size: 13.5px;
+}
+
+.recent-row:last-child {
+  border-bottom: none;
+}
+
+.recent-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recent-row-main strong {
+  color: var(--pathora-ink-900);
+  font-size: 13.5px;
+}
+
+/* ===== Toolbar (search + filter selects above a table) ===== */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--pathora-space-3);
+  margin-bottom: var(--pathora-space-5);
+  flex-wrap: wrap;
+}
+
+.toolbar-search {
+  flex: 1;
+  min-width: 200px;
+  max-width: 320px;
+}
+
+.toolbar input[type='search'],
+.toolbar input[type='text'],
+.toolbar select {
+  width: 100%;
+  border: 1px solid var(--pathora-border-strong);
+  border-radius: var(--pathora-radius-md);
+  padding: 9px 12px;
+  font-size: 13.5px;
+  color: var(--pathora-ink-900);
+  background: var(--pathora-surface);
+}
+
+.toolbar select {
+  width: auto;
+  cursor: pointer;
+}
+
+.toolbar input:focus,
+.toolbar select:focus {
+  outline: 2px solid var(--pathora-teal-400);
+  outline-offset: 1px;
+}
+
+/* ===== Data table ===== */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--pathora-border);
+  border-radius: var(--pathora-radius-lg);
+  background: var(--pathora-surface);
+}
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+table.data-table th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pathora-text-tertiary);
+  padding: var(--pathora-space-3) var(--pathora-space-4);
+  border-bottom: 1px solid var(--pathora-border);
+  white-space: nowrap;
+}
+
+table.data-table td {
+  padding: var(--pathora-space-3) var(--pathora-space-4);
+  border-bottom: 1px solid var(--pathora-border);
+  color: var(--pathora-ink-900);
+  vertical-align: middle;
+}
+
+table.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+table.data-table tbody tr.clickable {
+  cursor: pointer;
+}
+
+table.data-table tbody tr.clickable:hover {
+  background: var(--pathora-paper);
+}
+
+.cell-secondary {
+  color: var(--pathora-text-secondary);
+}
+
+/* ===== Pagination ===== */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pathora-space-4);
+  margin-top: var(--pathora-space-4);
+  flex-wrap: wrap;
+}
+
+.pagination-info {
+  font-size: 12.5px;
+  color: var(--pathora-text-secondary);
+}
+
+.pagination-controls {
+  display: flex;
+  gap: var(--pathora-space-2);
 }

@@ -3,8 +3,8 @@ import { useAuth } from '../auth/useAuth'
 
 /**
  * The internal admin chrome: dark teal header with branding, navigation, the current admin's
- * email, and logout. Deliberately a single nav item — Company Requests is the entire MVP scope
- * (see PART 13/20 of the admin portal milestone); no analytics/users/settings placeholders.
+ * email, and logout. Grown past the original single-page MVP (PART 13/20) to cover the broader
+ * admin portal build-out — see each page under src/pages for what each link leads to.
  */
 export function AdminShell() {
   const { admin, logout } = useAuth()
@@ -24,11 +24,23 @@ export function AdminShell() {
         </div>
 
         <nav className="admin-nav">
+          <NavLink to="/overview" className={({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`}>
+            Overview
+          </NavLink>
+          <NavLink to="/users" className={({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`}>
+            Users
+          </NavLink>
+          <NavLink to="/companies" className={({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`}>
+            Companies
+          </NavLink>
           <NavLink
             to="/requests"
             className={({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`}
           >
-            Company Requests
+            Pending Requests
+          </NavLink>
+          <NavLink to="/audit-log" className={({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`}>
+            Audit Log
           </NavLink>
         </nav>
 

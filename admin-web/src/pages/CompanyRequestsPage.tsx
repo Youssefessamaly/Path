@@ -15,6 +15,10 @@ const EMPTY_COPY: Record<ApprovalStatus, string> = {
   PENDING: 'No pending company requests.',
   APPROVED: 'No approved companies yet.',
   REJECTED: 'No rejected companies yet.',
+  // Never actually reachable from this page's own FILTERS tabs (PENDING/APPROVED/REJECTED
+  // only) — present solely because ApprovalStatus now has a fourth value (see CompaniesPage,
+  // which is where SUSPENDED is actually used) and this Record must stay exhaustive.
+  SUSPENDED: 'No suspended companies.',
 }
 
 function isApprovalStatus(value: string | null): value is ApprovalStatus {

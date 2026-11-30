@@ -137,7 +137,7 @@ export function getCurrentUser(): Promise<CurrentUserResponse> {
   return request<CurrentUserResponse>('GET', '/auth/me')
 }
 
-export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED'
 
 /** Mirrors the backend's AdminCompanyRequestResponse exactly
  *  (com.internplatform.admin.AdminCompanyRequestResponse) — field for field, nothing invented.
@@ -185,4 +185,224 @@ export function decideCompanyRequest(
   status: CompanyDecision,
 ): Promise<AdminCompanyRequest> {
   return request<AdminCompanyRequest>('PATCH', `/admin/company-requests/${companyId}/status`, { status })
+}
+
+// ===== Shared pagination =====
+
+/** Mirrors Spring Data's Page<T> JSON shape exactly — every paginated admin endpoint returns
+ *  this. Only the fields this app actually reads are declared. */
+export type Page<T> = {
+  content: T[]
+  totalElements: number
+  totalPages: number
+  number: number
+  size: number
+}
+
+function buildQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+  const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  if (entries.length === 0) {
+    return ''
+  }
+  const search = new URLSearchParams()
+  for (const [key, value] of entries) {
+    search.set(key, String(value))
+  }
+  return `?${search.toString()}`
+}
+
+// ===== Overview (dashboard) =====
+
+export type AdminOverview = {
+  timeRangeDays: number
+  totalUsers: number
+  totalInterns: number
+  totalCompanies: number
+  totalInternships: number
+  activeInternships: number
+  closedInternships: number
+  totalApplications: number
+  acceptedApplications: number
+  rejectedApplications: number
+  pendingApplications: number
+  recentRegistrations: number
+  recentInternshipPostings: number
+  recentApplications: number
+  pendingCompanyApprovals: number
+  internshipsPastDeadlineStillOpen: number
+  recentUserList: { id: string; email: string; role: Role; createdAt: string }[]
+  recentInternshipList: {
+    id: string
+    title: string
+    companyName: string | null
+    status: 'OPEN' | 'CLOSED'
+    createdAt: string
+  }[]
+  recentApplicationList: {
+    id: string
+    internshipTitle: string | null
+    companyName: string | null
+    status: 'APPLIED' | 'ACCEPTED' | 'REJECTED'
+    appliedAt: string
+  }[]
+}
+
+export function getOverview(days = 30): Promise<AdminOverview> {
+  return request<AdminOverview>('GET', `/admin/overview${buildQuery({ days })}`)
+}
+
+// ===== Users =====
+
+export type AdminUserListItem = {
+  id: string
+  email: string
+  role: Role
+  enabled: boolean
+  createdAt: string
+}
+
+export type AdminUserDetail = {
+  id: string
+  email: string
+  role: Role
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+  internProfile: {
+    id: string
+    firstName: string | null
+    lastName: string | null
+    phoneNumber: string | null
+    institutionName: string | null
+    academicLevel: string | null
+    major: string | null
+  } | null
+  companyProfile: {
+    id: string
+    companyName: string | null
+    industry: string | null
+    approvalStatus: ApprovalStatus
+    onboardingCompleted: boolean
+  } | null
+}
+
+export type ListUsersParams = {
+  role?: Role
+  enabled?: boolean
+  search?: string
+  page?: number
+  size?: number
+}
+
+export function listUsers(params: ListUsersParams = {}): Promise<Page<AdminUserListItem>> {
+  return request<Page<AdminUserListItem>>('GET', `/admin/users${buildQuery(params)}`)
+}
+
+export function getUser(userId: string): Promise<AdminUserDetail> {
+  return request<AdminUserDetail>('GET', `/admin/users/${userId}`)
+}
+
+export function updateUserStatus(userId: string, enabled: boolean): Promise<AdminUserDetail> {
+  return request<AdminUserDetail>('PATCH', `/admin/users/${userId}/status`, { enabled })
+}
+
+// ===== Companies (full roster — distinct from the PENDING-only review queue above) =====
+
+export type AdminCompanyListItem = {
+  companyProfileId: string
+  userId: string
+  companyName: string | null
+  email: string | null
+  industry: string | null
+  approvalStatus: ApprovalStatus
+  onboardingCompleted: boolean
+  createdAt: string
+}
+
+export type AdminCompanyDetail = {
+  companyProfileId: string
+  userId: string
+  companyName: string | null
+  email: string | null
+  industry: string | null
+  companySize: string | null
+  location: string | null
+  website: string | null
+  description: string | null
+  contactName: string | null
+  contactPhone: string | null
+  approvalStatus: ApprovalStatus
+  onboardingCompleted: boolean
+  onboardingCompletedAt: string | null
+  approvalReviewedAt: string | null
+  internshipCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type AdminInternshipListItem = {
+  id: string
+  companyProfileId: string
+  companyName: string | null
+  title: string
+  status: 'OPEN' | 'CLOSED'
+  applicationDeadline: string
+  applicationCount: number
+  createdAt: string
+}
+
+export type ListCompaniesParams = {
+  status?: ApprovalStatus
+  search?: string
+  page?: number
+  size?: number
+}
+
+export function listCompanies(params: ListCompaniesParams = {}): Promise<Page<AdminCompanyListItem>> {
+  return request<Page<AdminCompanyListItem>>('GET', `/admin/companies${buildQuery(params)}`)
+}
+
+export function getCompany(companyProfileId: string): Promise<AdminCompanyDetail> {
+  return request<AdminCompanyDetail>('GET', `/admin/companies/${companyProfileId}`)
+}
+
+export function getCompanyInternships(
+  companyProfileId: string,
+  params: { page?: number; size?: number } = {},
+): Promise<Page<AdminInternshipListItem>> {
+  return request<Page<AdminInternshipListItem>>(
+    'GET',
+    `/admin/companies/${companyProfileId}/internships${buildQuery(params)}`,
+  )
+}
+
+/** Only ever APPROVED (reactivate) or SUSPENDED (suspend) — the backend rejects any other value
+ *  with 400, and rejects this transition entirely with 409 unless the company is currently the
+ *  opposite of what's requested (see AdminCompanyService.setApprovalStatus). A still-PENDING or
+ *  REJECTED company must go through decideCompanyRequest above instead. */
+export function updateCompanyStatus(
+  companyProfileId: string,
+  status: 'APPROVED' | 'SUSPENDED',
+): Promise<AdminCompanyDetail> {
+  return request<AdminCompanyDetail>('PATCH', `/admin/companies/${companyProfileId}/status`, { status })
+}
+
+// ===== Audit log =====
+
+export type AdminAuditLogEntry = {
+  id: string
+  adminUserId: string
+  adminEmail: string | null
+  action: string
+  targetType: string | null
+  targetId: string | null
+  outcome: 'SUCCESS' | 'FAILURE'
+  metadataJson: string | null
+  createdAt: string
+}
+
+export function listAuditLog(
+  params: { targetType?: string; targetId?: string; page?: number; size?: number } = {},
+): Promise<Page<AdminAuditLogEntry>> {
+  return request<Page<AdminAuditLogEntry>>('GET', `/admin/audit-log${buildQuery(params)}`)
 }
