@@ -132,7 +132,7 @@ public class AtsCandidateMovementService {
      *  to another company's internship simply doesn't match and collapses to 404, never
      *  leaking whether the application id exists at all. */
     private InternshipApplication findOwnedApplicationOrThrow(UUID applicationId, UUID companyProfileId) {
-        InternshipApplication application = applicationRepository.findById(applicationId)
+        InternshipApplication application = applicationRepository.findVisibleById(applicationId)
                 .orElseThrow(this::applicationNotFound);
         internshipRepository.findByIdAndCompanyProfileId(application.getInternshipId(), companyProfileId)
                 .orElseThrow(this::applicationNotFound);

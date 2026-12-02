@@ -99,6 +99,10 @@ export default function AccountSettingsScreen() {
               No email app could be opened. Contact us at {SUPPORT_EMAIL}.
             </Text> : null}
             <View style={styles.divider} />
+            <SettingsRow title="Blocked accounts and hidden content"
+              icon={{ ios: 'hand.raised', android: 'block', web: 'block' }}
+              onPress={() => router.push('/account/blocked')} />
+            <View style={styles.divider} />
             <SettingsRow title="Privacy policy"
               icon={{ ios: 'shield', android: 'shield', web: 'shield' }}
               onPress={() => void openLegalDocument('privacy')} />

@@ -37,6 +37,8 @@ class SmtpPasswordResetEmailSenderTest {
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender).send(captor.capture());
         MimeMessage message = captor.getValue();
+        // A real JavaMailSender finalizes MIME headers before transport; the mock does not.
+        message.saveChanges();
         InternetAddress from = (InternetAddress) message.getFrom()[0];
         assertThat(from.getAddress()).isEqualTo("path.app.support@gmail.com");
         assertThat(from.getPersonal()).isEqualTo("PATH Support");

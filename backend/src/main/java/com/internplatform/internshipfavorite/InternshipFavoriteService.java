@@ -1,6 +1,7 @@
 package com.internplatform.internshipfavorite;
 
 import com.internplatform.companyprofile.ApprovalStatus;
+import com.internplatform.moderation.ModerationService;
 import com.internplatform.companyprofile.CompanyProfile;
 import com.internplatform.companyprofile.CompanyProfileRepository;
 import com.internplatform.internprofile.InternProfile;
@@ -25,17 +26,19 @@ public class InternshipFavoriteService {
     private final InternshipRepository internshipRepository;
     private final InternProfileRepository internProfileRepository;
     private final CompanyProfileRepository companyProfileRepository;
+    private final ModerationService moderation;
 
     public InternshipFavoriteService(
             InternshipFavoriteRepository favoriteRepository,
             InternshipRepository internshipRepository,
             InternProfileRepository internProfileRepository,
-            CompanyProfileRepository companyProfileRepository
+            CompanyProfileRepository companyProfileRepository, ModerationService moderation
     ) {
         this.favoriteRepository = favoriteRepository;
         this.internshipRepository = internshipRepository;
         this.internProfileRepository = internProfileRepository;
         this.companyProfileRepository = companyProfileRepository;
+        this.moderation = moderation;
     }
 
     /**
@@ -90,6 +93,7 @@ public class InternshipFavoriteService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Internship not found");
         }
 
+        moderation.requireVisible(profile.getId(), internship.getCompanyProfileId(), internship.getId());
         return internship;
     }
 }

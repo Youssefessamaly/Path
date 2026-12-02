@@ -1,3 +1,4 @@
+import { ModerationActions } from '@/components/moderation-actions';
 /**
  * Path | Student internship details · Phase 1 / Step 6.
  *
@@ -260,6 +261,8 @@ function InternInternshipDetailsScreen({ internshipId }: { internshipId: string 
             </View>
           </View>
         </Animated.View>
+
+        {token && <ModerationActions token={token} role="intern" contextId={internship.id} onHidden={() => { setNotFound(true); setInternship(null); router.back(); }} />}
 
         <Animated.View entering={FadeInDown.duration(350).delay(70).reduceMotion(ReduceMotion.System)} style={styles.matchCard}>
           <View style={styles.matchHeader}>

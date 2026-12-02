@@ -127,7 +127,7 @@ public class ScreeningService {
                     "At most " + MAX_BATCH_SIZE + " applications can be screened in a single batch");
         }
 
-        List<InternshipApplication> applications = applicationRepository.findAllById(distinctIds).stream()
+        List<InternshipApplication> applications = applicationRepository.findVisibleByIds(distinctIds).stream()
                 .filter(app -> app.getInternshipId().equals(internship.getId()))
                 .toList();
         if (applications.size() != distinctIds.size()) {

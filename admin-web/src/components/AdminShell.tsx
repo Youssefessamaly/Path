@@ -30,6 +30,9 @@ export function AdminShell() {
           >
             Company Requests
           </NavLink>
+          <NavLink to="/moderation" className={({ isActive }) => `admin-nav-link${isActive ? ' active' : ''}`}>
+            Content Moderation
+          </NavLink>
         </nav>
 
         <div className="admin-header-account">

@@ -5,6 +5,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { CompanyRequestDetailPage } from './pages/CompanyRequestDetailPage'
 import { CompanyRequestsPage } from './pages/CompanyRequestsPage'
 import { LoginPage } from './pages/LoginPage'
+import { ModerationPage } from './pages/ModerationPage'
 
 /**
  * Route map:
@@ -28,6 +29,7 @@ function App() {
           }
         >
           <Route path="/requests" element={<CompanyRequestsPage />} />
+          <Route path="/moderation" element={<ModerationPage />} />
           <Route path="/requests/:companyId" element={<CompanyRequestDetailPage />} />
         </Route>
 

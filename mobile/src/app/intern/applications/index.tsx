@@ -1,7 +1,7 @@
 import { PathoraKeyboardScrollView } from '@/components/pathora-keyboard-form';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
@@ -101,13 +101,11 @@ export default function ApplicationsRoute() {
     ACCEPTED: all.filter((a) => a.status === 'ACCEPTED').length,
     REJECTED: all.filter((a) => a.status === 'REJECTED').length,
   };
-  const visible = useMemo(() => {
-    const search = query.trim().toLowerCase();
-    return all.filter((application) =>
-      (filter === 'ALL' || application.status === filter) &&
-      (!search || [application.internshipTitle, application.companyName].some((value) => value?.toLowerCase().includes(search))),
-    );
-  }, [applications, filter, query]);
+  const search = query.trim().toLowerCase();
+  const visible = all.filter((application) =>
+    (filter === 'ALL' || application.status === filter) &&
+    (!search || [application.internshipTitle, application.companyName].some((value) => value?.toLowerCase().includes(search))),
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -123,7 +121,7 @@ export default function ApplicationsRoute() {
           <View style={styles.center}><ActivityIndicator size="large" color={PathoraColors.teal600} /></View>
         ) : error ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>We couldn't load your applications</Text>
+            <Text style={styles.emptyTitle}>We couldn&apos;t load your applications</Text>
             <Text style={styles.emptyBody}>{error}</Text>
             <PathoraButton label="Try again" variant="secondary" onPress={() => void load()} style={styles.retry} />
           </View>

@@ -1,6 +1,7 @@
 package com.internplatform.internship;
 
 import com.internplatform.companyprofile.ApprovalStatus;
+import com.internplatform.moderation.ModerationService;
 import com.internplatform.companyprofile.CompanyProfile;
 import com.internplatform.companyprofile.CompanyProfileRepository;
 import com.internplatform.profilephoto.ProfilePhotoUrls;
@@ -46,17 +47,19 @@ public class InternInternshipFeedService {
     private final InternProfileRepository internProfileRepository;
     private final CompanyProfileRepository companyProfileRepository;
     private final InternshipFavoriteRepository favoriteRepository;
+    private final ModerationService moderation;
 
     public InternInternshipFeedService(
             InternshipRepository internshipRepository,
             InternProfileRepository internProfileRepository,
             CompanyProfileRepository companyProfileRepository,
-            InternshipFavoriteRepository favoriteRepository
+            InternshipFavoriteRepository favoriteRepository, ModerationService moderation
     ) {
         this.internshipRepository = internshipRepository;
         this.internProfileRepository = internProfileRepository;
         this.companyProfileRepository = companyProfileRepository;
         this.favoriteRepository = favoriteRepository;
+        this.moderation = moderation;
     }
 
     /**
@@ -77,9 +80,12 @@ public class InternInternshipFeedService {
         Map<UUID, CompanyProfile> companyProfiles = loadCompanyProfiles(openInternships);
         Set<UUID> favoriteInternshipIds = favoriteInternshipIds(profile.getId());
 
+        Set<UUID> blocked = moderation.blockedCompanies(profile.getId());
+        Set<UUID> hidden = moderation.hiddenListings(profile.getId());
         List<Internship> eligible = openInternships.stream()
                 .filter(internship -> AcademicYearEligibility.satisfies(internship, profile))
                 .filter(internship -> isCompanyApproved(internship, companyProfiles))
+                .filter(internship -> !blocked.contains(internship.getCompanyProfileId()) && !hidden.contains(internship.getId()))
                 .filter(internship -> matchesSearch(internship, companyProfiles.get(internship.getCompanyProfileId()), normalizedSearch))
                 .toList();
 
@@ -112,6 +118,7 @@ public class InternInternshipFeedService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Internship not found");
         }
 
+        moderation.requireVisible(profile.getId(), internship.getCompanyProfileId(), internship.getId());
         boolean favorited = favoriteRepository.existsByInternProfileIdAndInternshipId(profile.getId(), internship.getId());
         return toResponse(score(internship, profile), companyProfile, favorited);
     }
@@ -137,6 +144,8 @@ public class InternInternshipFeedService {
                 .collect(Collectors.toMap(Internship::getId, internship -> internship));
         Map<UUID, CompanyProfile> companyProfiles = loadCompanyProfiles(internshipsById.values().stream().toList());
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Set<UUID> blocked = moderation.blockedCompanies(profile.getId());
+        Set<UUID> hidden = moderation.hiddenListings(profile.getId());
 
         return favorites.stream()
                 .map(favorite -> internshipsById.get(favorite.getInternshipId()))
@@ -145,6 +154,7 @@ public class InternInternshipFeedService {
                 .filter(internship -> !internship.getApplicationDeadline().isBefore(today))
                 .filter(internship -> AcademicYearEligibility.satisfies(internship, profile))
                 .filter(internship -> isCompanyApproved(internship, companyProfiles))
+                .filter(internship -> !blocked.contains(internship.getCompanyProfileId()) && !hidden.contains(internship.getId()))
                 .map(internship -> score(internship, profile))
                 .map(scored -> toResponse(scored, companyProfiles.get(scored.internship().getCompanyProfileId()), true))
                 .toList();
