@@ -136,6 +136,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="onboarding/skills" />
         <Stack.Screen name="onboarding/photo" />
         <Stack.Screen name="account/settings" />
+        <Stack.Screen name="account/blocked" />
         <Stack.Screen name="account/delete" />
         <Stack.Screen name="cv-preview" />
       </Stack.Protected>

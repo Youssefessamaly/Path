@@ -945,4 +945,46 @@ class InternInternshipFeedControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
+    @Test
+    void moderationHideAndUnblockAffectDiscoveryAndDetail() throws Exception {
+        createCompletedInternProfile(internUser, "Computer Science", List.of("Java"));
+        Internship job = createInternship(List.of("Java"), Set.of(), LocalDate.now(ZoneOffset.UTC).plusDays(30), InternshipStatus.OPEN);
+        String body = "{\"contextId\":\"" + job.getId() + "\"}";
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/intern/moderation/hidden-listings")
+                .with(asIntern()).contentType("application/json").content(body)).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/intern/internships/" + job.getId()).with(asIntern())).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/intern/internships").with(asIntern())).andExpect(jsonPath("$.length()").value(0));
+        var blocks = mockMvc.perform(get("/api/v1/intern/moderation/blocks").with(asIntern()))
+                .andExpect(jsonPath("$[0].kind").value("INTERNSHIP")).andReturn();
+        String id = moderationJson.readTree(blocks.getResponse().getContentAsString()).get(0).get("id").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/intern/moderation/blocks/" + id)
+                .with(asIntern())).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/intern/internships/" + job.getId()).with(asIntern())).andExpect(status().isOk());
+    }
+
+    @Test
+    void reportQueueIsAdminOnlyAndRemovingListingHidesIt() throws Exception {
+        createCompletedInternProfile(internUser, "Computer Science", List.of("Java"));
+        Internship job = createInternship(List.of("Java"), Set.of(), LocalDate.now(ZoneOffset.UTC).plusDays(30), InternshipStatus.OPEN);
+        String body = "{\"targetType\":\"INTERNSHIP\",\"contextId\":\"" + job.getId() + "\",\"reason\":\"FRAUD\"}";
+        var post = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/intern/moderation/reports");
+        mockMvc.perform(post.with(asIntern()).contentType("application/json").content(body)).andExpect(status().isNoContent());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/intern/moderation/reports")
+                .with(asIntern()).contentType("application/json").content(body)).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/admin/moderation/reports").with(asIntern())).andExpect(status().isForbidden());
+        User admin = createUser(Role.ADMIN);
+        var queue = mockMvc.perform(get("/api/v1/admin/moderation/reports").with(asUser(admin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
+        var id = moderationJson.readTree(queue.getResponse().getContentAsString()).get(0).get("id").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/admin/moderation/reports/" + id)
+                .with(asUser(admin)).contentType("application/json").content("{\"decision\":\"REMOVE_LISTING\"}")).andExpect(status().isNoContent());
+        // JdbcTemplate updates the row directly; clear this test's shared JPA persistence context.
+        entityManager.clear();
+        mockMvc.perform(get("/api/v1/intern/internships/" + job.getId()).with(asIntern())).andExpect(status().isNotFound());
+    }
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+    @Autowired
+    private tools.jackson.databind.ObjectMapper moderationJson;
 }

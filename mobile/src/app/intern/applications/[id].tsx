@@ -1,3 +1,4 @@
+import { ModerationActions } from '@/components/moderation-actions';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
@@ -87,7 +88,7 @@ function ApplicationDetailsScreen({ applicationId }: { applicationId: string }) 
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: PathoraColors.paper }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <PathoraDetailHeader horizontalInset={24} onBack={() => router.back()} eyebrow="APPLICATION HISTORY" title="Application details" subtitle="A record of what you submitted through Path." />
 
@@ -174,6 +175,7 @@ function ApplicationDetailsScreen({ applicationId }: { applicationId: string }) 
             ))}
           </ApplicationDetailCard>
         )}
+        {token && application.internshipId && <ModerationActions token={token} role="intern" contextId={application.internshipId} onHidden={() => router.back()} />}
       </ScrollView>
     </SafeAreaView>
   );

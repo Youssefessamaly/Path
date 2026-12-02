@@ -1,6 +1,7 @@
 package com.internplatform.internshipapplication;
 
 import com.internplatform.ats.candidate.ApplicationSubmittedEvent;
+import com.internplatform.moderation.ModerationService;
 import com.internplatform.companyprofile.CompanyProfile;
 import com.internplatform.companyprofile.CompanyProfileRepository;
 import com.internplatform.profilephoto.ProfilePhotoUrls;
@@ -50,6 +51,7 @@ public class InternshipApplicationService {
     private final CompanyProfileRepository companyProfileRepository;
     private final CvStorageService cvStorageService;
     private final ApplicationEventPublisher eventPublisher;
+    private final ModerationService moderation;
 
     public InternshipApplicationService(
             InternshipApplicationRepository applicationRepository,
@@ -59,7 +61,7 @@ public class InternshipApplicationService {
             InternshipRepository internshipRepository,
             CompanyProfileRepository companyProfileRepository,
             CvStorageService cvStorageService,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher, ModerationService moderation
     ) {
         this.applicationRepository = applicationRepository;
         this.questionRepository = questionRepository;
@@ -69,6 +71,7 @@ public class InternshipApplicationService {
         this.companyProfileRepository = companyProfileRepository;
         this.cvStorageService = cvStorageService;
         this.eventPublisher = eventPublisher;
+        this.moderation = moderation;
     }
 
     @Transactional
@@ -328,11 +331,13 @@ public class InternshipApplicationService {
      * and submission can never disagree about what an intern is allowed to see/apply to.
      */
     private Internship requireEligibleInternship(UUID internshipId, InternProfile profile) {
-        return internshipRepository
+        Internship internship = internshipRepository
                 .findByIdAndStatusAndApplicationDeadlineGreaterThanEqual(
                         internshipId, InternshipStatus.OPEN, LocalDate.now(ZoneOffset.UTC))
                 .filter(found -> AcademicYearEligibility.satisfies(found, profile))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Internship not found"));
+        moderation.requireVisible(profile.getId(), internship.getCompanyProfileId(), internship.getId());
+        return internship;
     }
 
     private String companyNameFor(Internship internship) {

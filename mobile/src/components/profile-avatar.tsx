@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -28,11 +28,13 @@ export function ProfileAvatar({
   accessibilityLabel,
   style,
 }: Props) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [photoUrl, token]);
+  const [imageState, setImageState] = useState({ photoUrl, token, failed: false });
+  // Reset the failure state when the image identity changes, before rendering it.
+  const identityChanged = imageState.photoUrl !== photoUrl || imageState.token !== token;
+  if (identityChanged) {
+    setImageState({ photoUrl, token, failed: false });
+  }
+  const failed = !identityChanged && imageState.failed;
 
   let source: ReturnType<typeof photoImageSource> | null = null;
 
@@ -79,7 +81,11 @@ export function ProfileAvatar({
                 error: event.error,
               });
             }
-            setFailed(true);
+            setImageState((current) =>
+              current.photoUrl === photoUrl && current.token === token
+                ? { ...current, failed: true }
+                : current,
+            );
           }}
           accessibilityLabel={
             accessibilityLabel || (company ? 'Company logo' : 'Profile photo')

@@ -14,10 +14,7 @@ public interface InternshipApplicationRepository extends JpaRepository<Internshi
 
     boolean existsByInternshipIdAndInternProfileId(UUID internshipId, UUID internProfileId);
 
-    @Query("select case when count(a) > 0 then true else false end "
-            + "from InternshipApplication a, Internship i "
-            + "where a.internshipId = i.id and i.companyProfileId = :companyId "
-            + "and a.internProfileId = :internId")
+    @Query(value="SELECT EXISTS(SELECT 1 FROM moderation_visible_applications a JOIN internships i ON i.id=a.internship_id WHERE i.company_profile_id=:companyId AND a.intern_profile_id=:internId)", nativeQuery=true)
     boolean existsForCompanyAndIntern(@Param("companyId") UUID companyId, @Param("internId") UUID internId);
 
     /** Used to freeze an internship's application questions once it has received any
@@ -37,7 +34,8 @@ public interface InternshipApplicationRepository extends JpaRepository<Internshi
 
     /** Company-facing applicant list for one internship, newest first — mirrors the intern's
      *  own appliedAt-desc ordering above. */
-    List<InternshipApplication> findAllByInternshipIdOrderByAppliedAtDesc(UUID internshipId);
+    @Query(value="SELECT * FROM moderation_visible_applications WHERE internship_id=:internshipId ORDER BY applied_at DESC", nativeQuery=true)
+    List<InternshipApplication> findAllByInternshipIdOrderByAppliedAtDesc(@Param("internshipId") UUID internshipId);
 
     /**
      * Ownership-scoped lookup for the company side: resolving by id AND the owning internship
@@ -45,10 +43,18 @@ public interface InternshipApplicationRepository extends JpaRepository<Internshi
      * even the same company's other internship) simply doesn't match, collapsing to 404 — same
      * pattern as findByIdAndInternProfileId above.
      */
-    Optional<InternshipApplication> findByIdAndInternshipId(UUID id, UUID internshipId);
+    @Query(value="SELECT * FROM moderation_visible_applications WHERE id=:id AND internship_id=:internshipId", nativeQuery=true)
+    Optional<InternshipApplication> findByIdAndInternshipId(@Param("id") UUID id, @Param("internshipId") UUID internshipId);
+
+    @Query(value="SELECT * FROM moderation_visible_applications WHERE id=:id", nativeQuery=true)
+    Optional<InternshipApplication> findVisibleById(@Param("id") UUID id);
+
+    @Query(value="SELECT * FROM moderation_visible_applications WHERE id IN (:ids)", nativeQuery=true)
+    List<InternshipApplication> findVisibleByIds(@Param("ids") List<UUID> ids);
 
     /** Paginated variant of findAllByInternshipIdOrderByAppliedAtDesc — used by the screening
      *  summary list (ScreeningService) so it never loads an internship's full applicant list
      *  at once. */
-    Page<InternshipApplication> findByInternshipIdOrderByAppliedAtDesc(UUID internshipId, Pageable pageable);
+    @Query(value="SELECT * FROM moderation_visible_applications WHERE internship_id=:internshipId ORDER BY applied_at DESC", countQuery="SELECT count(*) FROM moderation_visible_applications WHERE internship_id=:internshipId", nativeQuery=true)
+    Page<InternshipApplication> findByInternshipIdOrderByAppliedAtDesc(@Param("internshipId") UUID internshipId, Pageable pageable);
 }

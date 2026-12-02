@@ -612,4 +612,26 @@ class CompanyApplicationControllerTest {
         mockMvc.perform(get(listUrl(internship.getId())))
                 .andExpect(status().isUnauthorized());
     }
+    @Test
+    void companyBlockPreventsApplicantReadCvAndNewInteractionsUntilUnblocked() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        Internship job = createInternship(companyProfile);
+        InternshipApplication application = createApplication(job, profile, pdfBytes("moderation"), "resume.pdf");
+        String body = toJson(Map.of("contextId", application.getId()));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/company/moderation/blocks")
+                .with(asCompany()).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNoContent());
+        mockMvc.perform(get(listUrl(job.getId())).with(asCompany())).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(detailUrl(job.getId(), application.getId())).with(asCompany())).andExpect(status().isNotFound());
+        mockMvc.perform(get(cvUrl(job.getId(), application.getId())).with(asCompany())).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/intern/internships/" + job.getId()).with(asIntern())).andExpect(status().isNotFound());
+        var blocks = mockMvc.perform(get("/api/v1/company/moderation/blocks").with(asCompany()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].kind").value("APPLICANT")).andReturn();
+        String blockId = objectMapper.readTree(blocks.getResponse().getContentAsString()).get(0).get("id").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/intern/moderation/blocks/" + blockId)
+                .with(asIntern())).andExpect(status().isNoContent());
+        mockMvc.perform(get(detailUrl(job.getId(), application.getId())).with(asCompany())).andExpect(status().isNotFound());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/company/moderation/blocks/" + blockId)
+                .with(asCompany())).andExpect(status().isNoContent());
+        mockMvc.perform(get(detailUrl(job.getId(), application.getId())).with(asCompany())).andExpect(status().isOk());
+    }
 }
