@@ -10,9 +10,12 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Student-side request creation/history/withdraw. Order of checks in create() matters and is
- * deliberate: entitlement first (so a non-subscriber gets a clear 402, never a confusing 404
- * about a representative they were never going to be allowed to contact anyway).
+ * Student-side request creation/history/withdraw. Order of checks in create() is deliberate:
+ * entitlement, then the student's own quota, then the company's shared capacity — see
+ * PathConnectQuotaService's Javadoc for why those last two aren't symmetric. If capacity fails,
+ * the quota increment from the step before it is rolled back along with everything else in
+ * this transaction, so a capacity-rejected attempt never actually costs the student part of
+ * their monthly allowance.
  */
 @Service
 public class PathConnectRequestService {
@@ -20,21 +23,27 @@ public class PathConnectRequestService {
     private final PathConnectRequestRepository requestRepository;
     private final PathConnectDirectoryService directoryService;
     private final EntitlementService entitlementService;
+    private final PathConnectQuotaService quotaService;
 
     public PathConnectRequestService(
             PathConnectRequestRepository requestRepository,
             PathConnectDirectoryService directoryService,
-            EntitlementService entitlementService
+            EntitlementService entitlementService,
+            PathConnectQuotaService quotaService
     ) {
         this.requestRepository = requestRepository;
         this.directoryService = directoryService;
         this.entitlementService = entitlementService;
+        this.quotaService = quotaService;
     }
 
     @Transactional
     public ConnectRequestResponse create(UUID internUserId, CreateConnectRequestRequest request) {
         entitlementService.requireActive(internUserId);
         RepresentativeDirectoryEntry representative = directoryService.getAvailableRepresentative(request.representativeId());
+
+        quotaService.consumeStudentQuota(internUserId);
+        quotaService.checkCompanyCapacity(representative.companyProfileId());
 
         PathConnectRequest saved = requestRepository.saveAndFlush(
                 new PathConnectRequest(representative.representativeId(), internUserId, request.message()));

@@ -104,3 +104,8 @@ app:
       # In-memory only (see AiRateLimiter) — resets on restart; a durable quota would need a
       # new table, deliberately not added in this increment.
       daily-call-limit-per-company: ${AI_PROVIDER_DAILY_LIMIT:50}
+
+pathconnect:
+  # How many PATH Connect requests one Plus student may submit per calendar month — see
+  # PathConnectQuotaService.
+  student-monthly-quota: ${PATH_CONNECT_STUDENT_MONTHLY_QUOTA:2}
