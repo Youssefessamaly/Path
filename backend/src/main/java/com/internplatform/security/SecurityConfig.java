@@ -55,6 +55,13 @@ public class SecurityConfig {
                         "/actuator/health",
                         "/actuator/info"
                 ).permitAll()
+                        // Called directly by Apple's/Google's servers, never by an end user —
+                        // authenticity is enforced inside the controller/processor itself (JWS
+                        // chain-of-trust verification), not by this filter chain.
+                        .requestMatchers(
+                        "/api/v1/webhooks/apple/**",
+                        "/api/v1/webhooks/google/**"
+                ).permitAll()
                         // The skill catalog is a shared, non-sensitive reference list also needed
                         // when a COMPANY selects required skills for an internship — carve it out
                         // of the otherwise INTERN-only /api/v1/intern/** namespace.
