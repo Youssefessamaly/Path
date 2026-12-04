@@ -25,9 +25,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Exercises AppleJwsVerifier's real signature + chain-of-trust logic end to end, using a
  * self-generated test certificate chain (PATH Test Root CA -> PATH Test Intermediate CA -> PATH
- * Test Leaf, all ES256/P-256, generated once with OpenSSL — see
- * src/test/resources/apple-test-chain/) substituted in as the trusted root via
- * app.subscription.apple.trusted-root-pem. Apple's real root obviously can't be used here since
+ * Test Leaf, all ES256/P-256, generated once with OpenSSL and embedded below as PEM constants)
+ * substituted in as the trusted root via app.subscription.apple.trusted-root-pem. Apple's real
+ * root obviously can't be used here since
  * nobody outside Apple holds its private key; this test fixture is what makes the verifier's
  * actual cryptographic logic testable at all, rather than only ever exercised against real
  * Apple sandbox traffic.
