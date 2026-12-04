@@ -50,6 +50,15 @@ public interface InternshipApplicationRepository extends JpaRepository<Internshi
      */
     Optional<InternshipApplication> findByIdAndInternshipId(UUID id, UUID internshipId);
 
+    /** Same ownership-scoped, not-found-not-forbidden pattern as findByIdAndInternshipId, but
+     *  for a caller that only has the application id (not the internship id) — e.g.
+     *  com.internplatform.interviewfeedback, whose endpoints are scoped by applicationId
+     *  directly rather than nested under an internship. */
+    @Query("select a from InternshipApplication a, Internship i "
+            + "where a.id = :applicationId and a.internshipId = i.id and i.companyProfileId = :companyProfileId")
+    Optional<InternshipApplication> findByIdAndCompanyProfileId(
+            @Param("applicationId") UUID applicationId, @Param("companyProfileId") UUID companyProfileId);
+
     /** Paginated variant of findAllByInternshipIdOrderByAppliedAtDesc — used by the screening
      *  summary list (ScreeningService) so it never loads an internship's full applicant list
      *  at once. */
