@@ -125,6 +125,16 @@
 			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- Enforces that com.internplatform.plus never imports com.internplatform.screening
+		     business logic (see PlusPackageArchitectureTest) — a structural guarantee, not
+		     just a code-review convention. -->
+		<dependency>
+			<groupId>com.tngtech.archunit</groupId>
+			<artifactId>archunit-junit5</artifactId>
+			<version>1.3.0</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>

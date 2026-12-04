@@ -5,15 +5,12 @@ import com.internplatform.internprofile.InternCvSkillEvidence;
 import com.internplatform.internprofile.InternCvSkillEvidenceRepository;
 import com.internplatform.internprofile.Skill;
 import com.internplatform.internprofile.SkillRepository;
+import com.internplatform.plus.EvidenceFingerprint;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,7 +54,7 @@ public class CvIntelligenceService {
     @Transactional
     public CvAnalysisResult getOrGenerate(UUID internProfileId) {
         List<InternCvSkillEvidence> evidence = evidenceRepository.findAllByInternProfileId(internProfileId);
-        String fingerprint = computeFingerprint(evidence);
+        String fingerprint = EvidenceFingerprint.compute(evidence);
 
         return analysisRepository.findFirstByInternProfileIdOrderByCreatedAtDesc(internProfileId)
                 .filter(cached -> cached.getEvidenceFingerprint().equals(fingerprint))
@@ -67,20 +64,6 @@ public class CvIntelligenceService {
                     analysisRepository.save(new CvAnalysis(internProfileId, fingerprint, toJson(result), MODEL_VERSION));
                     return result;
                 });
-    }
-
-    String computeFingerprint(List<InternCvSkillEvidence> evidence) {
-        String joined = evidence.stream()
-                .map(e -> e.getSkillId() + ":" + e.getEvidenceStrength())
-                .sorted()
-                .collect(Collectors.joining("|"));
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(joined.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException error) {
-            throw new IllegalStateException("SHA-256 must be available", error);
-        }
     }
 
     private CvAnalysisResult buildAnalysis(List<InternCvSkillEvidence> evidence) {
