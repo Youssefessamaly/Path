@@ -1,7 +1,7 @@
 {
   "name": "mobile",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "dependencies": {
     "@expo-google-fonts/cairo": "^0.4.2",
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",

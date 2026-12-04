@@ -22,5 +22,12 @@
         "EXPO_PUBLIC_LEGAL_BASE_URL": "https://path-legal.pages.dev"
       }
     }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6838525295"
+      }
+    }
   }
 }

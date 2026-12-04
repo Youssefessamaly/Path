@@ -3,6 +3,26 @@
 This covers how PATH delivers JavaScript/TypeScript-only bug fixes to the already-published iOS
 app without a new App Store build, and the guardrails around doing that safely.
 
+## Before every `eas build --profile production`: bump `app.json`'s `version`
+
+`eas.json`'s `autoIncrement: true` only increments the **build number** (`CFBundleVersion`) —
+never the **marketing version string** (`CFBundleShortVersionString`, `app.json`'s `expo.version`).
+Apple requires a *new* version string for any build once the current one has already been
+approved/released; reusing it produces exactly this rejection:
+
+```
+ITMS-90186: Invalid Pre-Release Train
+ITMS-90062: CFBundleShortVersionString X must be higher than the previously approved version X
+```
+
+This happened for real during this project's OTA rollout (build 3, version 1.0.0, rejected
+because 1.0.0 was already the approved App Store version) — see the project history for the
+full incident. **Before running a production build, always bump `app.json`'s `expo.version`
+first** (`package.json`'s `version` is cosmetic and not consumed by Expo/EAS build config, but
+keep it in sync for readability). The build number itself needs no manual attention — it's
+tracked remotely (`appVersionSource: "remote"`) and keeps auto-incrementing regardless of the
+version string.
+
 ## Architecture
 
 - **Native module**: `expo-updates` (`~58.0.23`, SDK-58-matched via `npx expo install`).
@@ -41,6 +61,34 @@ app without a new App Store build, and the guardrails around doing that safely.
   shaped is or should ever be prefixed that way. Verified by grepping an exported production
   bundle for the backend URL (see "Verifying a build" below) — only the intended public URL
   strings are ever found.
+
+## Important: a build's channel is fixed at build time
+
+Which channel a build checks is baked in by its `eas.json` build profile (`"channel": "..."`)
+at build time — **a build can never switch channels after the fact** (short of the app calling
+`Updates.setUpdateURLAndRequestHeadersOverride()` at runtime, which this app does not currently
+do). Concretely: the build submitted to TestFlight is always the `production` build profile, so
+it only ever checks the `production` channel. The `preview` channel/profile exists to verify the
+*publish* side of the pipeline (and to test a fix on an ad-hoc/internal build before it's ever
+considered for production), not to be checked by the same binary that's on TestFlight.
+
+## Verified, real facts from this project (not hypothetical)
+
+- Fingerprint computed locally (`npx expo-updates fingerprint:generate --platform ios`) for the
+  commit that added `expo-updates`: `bdf1eadaffebf7c3647cb0d5d38bfd21b25e30ca`.
+- The next `eas build --profile production` (build number 3) was assigned exactly that same
+  runtime version — confirmed via `eas build:view`, proving the `fingerprint` policy resolves
+  deterministically and correctly, not just in theory.
+- The two *prior* iOS builds (build numbers 1 and 2, already submitted to App Store Connect
+  before this work) have different fingerprints (`769f3046...` and `a78e755d...`) because they
+  predate `expo-updates` entirely — **neither can ever receive an OTA update**, by construction,
+  which is exactly the safety property `fingerprint` is supposed to provide. Only build 3 onward
+  can.
+- `eas build` reported a pre-existing EAS dashboard "production" environment variable
+  (`EXPO_PUBLIC_API_BASE_URL`) in addition to the one pinned in `eas.json` — both resolve to the
+  identical, correct `https://path-backend.hostless.app/api/v1`; `eas.json`'s value takes
+  precedence when both are present, per EAS's own documented resolution order. No stale/wrong
+  value exists in either place.
 
 ## Release policy (why nothing is automatic)
 

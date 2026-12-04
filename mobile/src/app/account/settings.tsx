@@ -22,7 +22,7 @@ const SUPPORT_EMAIL = 'path.app.support@gmail.com';
  * after a publish.
  */
 function buildIdentityLabel(): string {
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const appVersion = Constants.expoConfig?.version ?? '1.0.1';
   if (Updates.isEmbeddedLaunch || !Updates.updateId) {
     return `PATH v${appVersion} · build`;
   }
