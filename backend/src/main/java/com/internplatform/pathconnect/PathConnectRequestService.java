@@ -40,7 +40,8 @@ public class PathConnectRequestService {
     @Transactional
     public ConnectRequestResponse create(UUID internUserId, CreateConnectRequestRequest request) {
         entitlementService.requireActive(internUserId);
-        RepresentativeDirectoryEntry representative = directoryService.getAvailableRepresentative(request.representativeId());
+        RepresentativeDirectoryEntry representative =
+                directoryService.getAvailableRepresentative(request.representativeId(), internUserId);
 
         quotaService.consumeStudentQuota(internUserId);
         quotaService.checkCompanyCapacity(representative.companyProfileId());

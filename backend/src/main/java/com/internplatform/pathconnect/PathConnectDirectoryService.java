@@ -22,19 +22,22 @@ public class PathConnectDirectoryService {
     private final PathConnectCompanySettingsRepository settingsRepository;
     private final PathConnectRepresentativeRepository representativeRepository;
     private final CompanyProfileRepository companyProfileRepository;
+    private final PathConnectBlockRepository blockRepository;
 
     public PathConnectDirectoryService(
             PathConnectCompanySettingsRepository settingsRepository,
             PathConnectRepresentativeRepository representativeRepository,
-            CompanyProfileRepository companyProfileRepository
+            CompanyProfileRepository companyProfileRepository,
+            PathConnectBlockRepository blockRepository
     ) {
         this.settingsRepository = settingsRepository;
         this.representativeRepository = representativeRepository;
         this.companyProfileRepository = companyProfileRepository;
+        this.blockRepository = blockRepository;
     }
 
     @Transactional(readOnly = true)
-    public List<RepresentativeDirectoryEntry> listAvailableRepresentatives() {
+    public List<RepresentativeDirectoryEntry> listAvailableRepresentatives(UUID internUserId) {
         List<PathConnectCompanySettings> enabledCompanies = settingsRepository.findAllByEnabledTrue();
         if (enabledCompanies.isEmpty()) {
             return List.of();
@@ -50,6 +53,7 @@ public class PathConnectDirectoryService {
                         .findAllByCompanyProfileIdAndStatusOrderByCreatedAtDesc(
                                 settings.getCompanyProfileId(), RepresentativeStatus.ACTIVE)
                         .stream())
+                .filter(representative -> !blockRepository.existsByInternUserIdAndRepresentativeId(internUserId, representative.getId()))
                 .map(representative -> new RepresentativeDirectoryEntry(
                         representative.getId(),
                         representative.getCompanyProfileId(),
@@ -60,12 +64,15 @@ public class PathConnectDirectoryService {
                 .toList();
     }
 
+    /** Also 404s a representative the caller has blocked — a block hides that representative
+     *  from this exact student's view everywhere, not only the list endpoint. */
     @Transactional(readOnly = true)
-    public RepresentativeDirectoryEntry getAvailableRepresentative(UUID representativeId) {
+    public RepresentativeDirectoryEntry getAvailableRepresentative(UUID representativeId, UUID internUserId) {
         PathConnectRepresentative representative = representativeRepository.findById(representativeId)
                 .filter(rep -> rep.getStatus() == RepresentativeStatus.ACTIVE)
                 .filter(rep -> settingsRepository.findByCompanyProfileId(rep.getCompanyProfileId())
                         .map(PathConnectCompanySettings::isEnabled).orElse(false))
+                .filter(rep -> !blockRepository.existsByInternUserIdAndRepresentativeId(internUserId, rep.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Representative not available"));
 
         String companyName = companyProfileRepository.findById(representative.getCompanyProfileId())

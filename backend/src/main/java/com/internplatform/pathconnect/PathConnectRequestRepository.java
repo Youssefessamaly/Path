@@ -15,6 +15,9 @@ public interface PathConnectRequestRepository extends JpaRepository<PathConnectR
 
     Optional<PathConnectRequest> findByIdAndInternUserId(UUID id, UUID internUserId);
 
+    Optional<PathConnectRequest> findByInternUserIdAndRepresentativeIdAndStatus(
+            UUID internUserId, UUID representativeId, RequestStatus status);
+
     List<PathConnectRequest> findAllByRepresentativeIdOrderByCreatedAtDesc(UUID representativeId);
 
     Optional<PathConnectRequest> findByIdAndRepresentativeId(UUID id, UUID representativeId);
