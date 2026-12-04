@@ -9,6 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -20,15 +21,18 @@ import java.util.UUID;
 public class CandidateFeedbackService {
 
     private final CandidateFeedbackRepository feedbackRepository;
+    private final CandidateFeedbackRevisionRepository revisionRepository;
     private final InterviewSessionRepository sessionRepository;
     private final CompanyAccessResolver companyAccessResolver;
 
     public CandidateFeedbackService(
             CandidateFeedbackRepository feedbackRepository,
+            CandidateFeedbackRevisionRepository revisionRepository,
             InterviewSessionRepository sessionRepository,
             CompanyAccessResolver companyAccessResolver
     ) {
         this.feedbackRepository = feedbackRepository;
+        this.revisionRepository = revisionRepository;
         this.sessionRepository = sessionRepository;
         this.companyAccessResolver = companyAccessResolver;
     }
@@ -86,6 +90,36 @@ public class CandidateFeedbackService {
         }
         feedback.publish(OffsetDateTime.now(ZoneOffset.UTC));
         return CandidateFeedbackResponse.from(feedbackRepository.saveAndFlush(feedback));
+    }
+
+    /** OWNER-only: unlike editing before publish (any active member), rewriting
+     *  already-PUBLISHED candidate-facing content bypasses re-approval entirely, so it gets
+     *  the same owner-only bar as approve/publish themselves. Snapshots the pre-edit content
+     *  into a CandidateFeedbackRevision BEFORE applying the new content, inside the same
+     *  transaction — either both happen or neither does. */
+    @Transactional
+    public CandidateFeedbackResponse editAfterPublish(UUID userId, UUID sessionId, EditCandidateFeedbackRequest request) {
+        CompanyContext context = companyAccessResolver.requireOwner(userId);
+        CandidateFeedback feedback = requireOwnedFeedback(context, sessionId);
+        if (feedback.getStatus() != FeedbackStatus.PUBLISHED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only already-published feedback can be edited this way; use the draft endpoint instead");
+        }
+
+        revisionRepository.save(new CandidateFeedbackRevision(
+                feedback.getId(), userId, feedback.getStrengths(), feedback.getGrowthAreas(),
+                feedback.getSummary(), feedback.getStatus(), feedback.getStatus()));
+
+        feedback.editAfterPublish(request.strengths(), request.growthAreas(), request.summary());
+        return CandidateFeedbackResponse.from(feedbackRepository.saveAndFlush(feedback));
+    }
+
+    @Transactional(readOnly = true)
+    public List<CandidateFeedbackRevisionResponse> listRevisions(UUID userId, UUID sessionId) {
+        CandidateFeedback feedback = requireOwnedFeedback(companyAccessResolver.requireActiveMember(userId), sessionId);
+        return revisionRepository.findAllByCandidateFeedbackIdOrderByEditedAtDesc(feedback.getId()).stream()
+                .map(CandidateFeedbackRevisionResponse::from)
+                .toList();
     }
 
     private InterviewSession requireOwnedSession(CompanyContext context, UUID sessionId) {

@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -242,6 +243,81 @@ class CompanyCandidateFeedbackControllerTest {
 
         mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback")
                         .with(asUser(owner)).contentType(MediaType.APPLICATION_JSON).content(toJson(draftBody())))
+                .andExpect(status().isConflict());
+    }
+
+    private String publishFeedback(User owner, String sessionId) throws Exception {
+        mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback")
+                        .with(asUser(owner)).contentType(MediaType.APPLICATION_JSON).content(toJson(draftBody())))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/submit").with(asUser(owner)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/approve").with(asUser(owner)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/publish").with(asUser(owner)))
+                .andExpect(status().isOk());
+        return sessionId;
+    }
+
+    @Test
+    void ownerCanEditPublishedFeedbackAndARevisionCapturesThePriorContent() throws Exception {
+        User owner = createUser(Role.COMPANY);
+        CompanyProfile profile = createCompanyProfile(owner);
+        Internship internship = createInternship(profile);
+        InternshipApplication application = createApplication(internship);
+        String sessionId = createSession(owner, application.getId());
+        publishFeedback(owner, sessionId);
+
+        mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/published")
+                        .with(asUser(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("strengths", "Updated: excellent communicator",
+                                "growthAreas", "System design", "summary", "Revised summary."))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.strengths").value("Updated: excellent communicator"));
+
+        mockMvc.perform(get("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/revisions")
+                        .with(asUser(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].previousStrengths").value("Great communicator"))
+                .andExpect(jsonPath("$[0].previousStatus").value("PUBLISHED"))
+                .andExpect(jsonPath("$[0].newStatus").value("PUBLISHED"));
+    }
+
+    @Test
+    void nonOwnerCannotEditPublishedFeedback() throws Exception {
+        User owner = createUser(Role.COMPANY);
+        CompanyProfile profile = createCompanyProfile(owner);
+        Internship internship = createInternship(profile);
+        InternshipApplication application = createApplication(internship);
+        String sessionId = createSession(owner, application.getId());
+        publishFeedback(owner, sessionId);
+
+        User recruiter = createUser(Role.COMPANY);
+        companyMemberRepository.saveAndFlush(new CompanyMember(profile.getId(), recruiter.getId(), AtsMemberRole.RECRUITER, MemberStatus.ACTIVE));
+
+        mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/published")
+                        .with(asUser(recruiter)).contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("strengths", "Trying to sneak an edit in"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cannotUseThePublishedEditEndpointOnFeedbackThatIsNotYetPublished() throws Exception {
+        User owner = createUser(Role.COMPANY);
+        CompanyProfile profile = createCompanyProfile(owner);
+        Internship internship = createInternship(profile);
+        InternshipApplication application = createApplication(internship);
+        String sessionId = createSession(owner, application.getId());
+
+        mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback")
+                        .with(asUser(owner)).contentType(MediaType.APPLICATION_JSON).content(toJson(draftBody())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/published")
+                        .with(asUser(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("strengths", "x"))))
                 .andExpect(status().isConflict());
     }
 }
