@@ -94,6 +94,12 @@ public class InternshipFitService {
         return objectMapper.writeValueAsString(result);
     }
 
+    /** Used by roadmap.RoadmapService to re-read an already-computed fit analysis's missing
+     *  skills without duplicating this class's JSON format knowledge. */
+    public InternshipFitResult parseStored(InternshipFitAnalysis analysis) {
+        return parse(analysis.getAnalysisJson());
+    }
+
     private InternshipFitResult parse(String json) {
         return objectMapper.readValue(json, InternshipFitResult.class);
     }
