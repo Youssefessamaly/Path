@@ -66,6 +66,12 @@ app:
     # they may be safely left in place (an existing admin is never recreated/reset).
     bootstrap-email: ${PATHORA_ADMIN_EMAIL:}
     bootstrap-password: ${PATHORA_ADMIN_PASSWORD:}
+  subscription:
+    # PATH Plus (Phase 1): lets an ADMIN grant a no-real-purchase-behind-it test entitlement —
+    # see SandboxSubscriptionGrantController. True here for local dev/testing; application-
+    # prod.yml overrides this to false, which removes the bean (and therefore the endpoint)
+    # entirely rather than merely gating it at request time.
+    manual-grant-enabled: ${SUBSCRIPTION_MANUAL_GRANT_ENABLED:true}
   ai:
     # Provider-independent AI scaffolding (Stage 5A — see com.internplatform.screening.ai).
     # "disabled" (the default) means no model, no network call, nothing sent anywhere.

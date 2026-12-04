@@ -12,4 +12,6 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
 
     Optional<UserSubscription> findByPlatformAndOriginalTransactionId(
             SubscriptionPlatform platform, String originalTransactionId);
+
+    Optional<UserSubscription> findByUserIdAndPlatform(UUID userId, SubscriptionPlatform platform);
 }

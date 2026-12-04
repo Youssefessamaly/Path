@@ -30,6 +30,10 @@ app:
   password-reset:
     # Default From to the authenticated SMTP account, not a fake .local address.
     from-address: ${SMTP_FROM:${SMTP_USERNAME:}}
+  subscription:
+    # Never enable in production without separate, explicit approval — see
+    # SandboxSubscriptionGrantController.
+    manual-grant-enabled: false
 
 server:
   port: ${PORT:10000}
