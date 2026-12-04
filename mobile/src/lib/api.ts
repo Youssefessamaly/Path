@@ -28,6 +28,31 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * A request was aborted after REQUEST_TIMEOUT_MS because no response ever arrived — not a
+ * confirmed "the server is unreachable" failure. fetch() has no built-in timeout and will hang
+ * indefinitely if a connection stalls (a common failure mode on some cellular networks/carrier
+ * NATs, where no TCP RST/FIN ever arrives), which is exactly what left the registration screen
+ * spinning forever rather than failing. A TimeoutError is a NetworkError (so every existing
+ * `instanceof NetworkError` check already handles it) but carries a distinct message: the
+ * caller should never assume the underlying operation didn't actually complete server-side —
+ * see registerIntern/registerCompany callers, which rely on the backend's existing duplicate-
+ * email 409 to tell a retry apart from a genuine first attempt.
+ */
+export class TimeoutError extends NetworkError {
+  constructor(
+    message = 'This is taking longer than expected. If you try again and see "an account with this email already exists," it means it already went through — just log in instead.',
+  ) {
+    super(message);
+    this.name = 'TimeoutError';
+  }
+}
+
+/** No request should ever be able to hang forever — see TimeoutError above. Generous enough
+ *  for a slow mobile connection, bounded enough that a stalled connection fails predictably
+ *  instead of leaving a spinner running indefinitely. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
+
 type SessionExpiredHandler = () => void;
 let sessionExpiredHandler: SessionExpiredHandler | null = null;
 
@@ -79,6 +104,9 @@ function friendlyMessageForStatus(status: number): string {
 type RequestOptions = {
   /** Bearer token for authenticated requests. Never logged. */
   token?: string;
+  /** Overrides DEFAULT_REQUEST_TIMEOUT_MS for calls that legitimately need longer (or
+   *  shorter) — e.g. a large multipart upload. */
+  timeoutMs?: number;
 };
 
 async function request<TResponse>(
@@ -101,15 +129,28 @@ async function request<TResponse>(
     headers.Authorization = `Bearer ${options.token}`;
   }
 
+  // Every request is bounded — see TimeoutError. A stalled connection now fails predictably
+  // instead of leaving a caller's `await` (and any `isSubmitting` spinner built around it)
+  // hanging forever.
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(() => abortController.abort(), timeoutMs);
+
   let response: Response;
   try {
     response = await fetch(url, {
       method,
       headers,
       body: body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body),
+      signal: abortController.signal,
     });
   } catch {
+    if (abortController.signal.aborted) {
+      throw new TimeoutError();
+    }
     throw new NetworkError();
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   if (!response.ok) {

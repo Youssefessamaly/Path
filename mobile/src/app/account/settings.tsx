@@ -1,5 +1,7 @@
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import * as Updates from 'expo-updates';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,6 +13,21 @@ import { PathoraColors as C, PathoraFonts as F } from '@/constants/pathora-theme
 import { useAuth } from '@/context/auth-context';
 
 const SUPPORT_EMAIL = 'path.app.support@gmail.com';
+
+/**
+ * Support/QA-facing build identity — never anything sensitive, just what support needs to
+ * triage "which build/update is this user actually on": the installed native build's version,
+ * and (when running on an OTA update rather than fresh off the App Store/TestFlight binary)
+ * which channel and update it got. See mobile/docs/ota-updates.md for how this is verified
+ * after a publish.
+ */
+function buildIdentityLabel(): string {
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  if (Updates.isEmbeddedLaunch || !Updates.updateId) {
+    return `PATH v${appVersion} · build`;
+  }
+  return `PATH v${appVersion} · ${Updates.channel ?? 'update'} · ${Updates.updateId.slice(0, 8)}`;
+}
 
 type RowProps = {
   title: string;
@@ -123,7 +140,7 @@ export default function AccountSettingsScreen() {
             </View>
           </View>
         ) : null}
-        <Text style={styles.footer}>PATH</Text>
+        <Text style={styles.footer} selectable>{buildIdentityLabel()}</Text>
       </ScrollView>
     </PathoraSplitSafeArea>
   );
