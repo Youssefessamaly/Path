@@ -17,8 +17,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -77,10 +75,7 @@ class InternSubscriptionControllerTest {
     @Test
     void statusReflectsAnExistingActiveSubscription() throws Exception {
         User intern = createUser(Role.INTERN);
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        subscriptionRepository.saveAndFlush(new UserSubscription(
-                intern.getId(), SubscriptionPlatform.SANDBOX_MANUAL, "com.path.plus.monthly", null,
-                SubscriptionStatus.ACTIVE, SubscriptionEnvironment.SANDBOX, now, now.plusDays(30), false));
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(subscriptionRepository, intern.getId());
 
         mockMvc.perform(get("/api/v1/intern/subscriptions/status").with(asUser(intern)))
                 .andExpect(status().isOk())
