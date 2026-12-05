@@ -14,6 +14,8 @@ import com.internplatform.internship.Internship;
 import com.internplatform.internship.InternshipRepository;
 import com.internplatform.internship.InternshipStatus;
 import com.internplatform.internship.WorkMode;
+import com.internplatform.subscription.SubscriptionTestFixtures;
+import com.internplatform.subscription.UserSubscriptionRepository;
 import com.internplatform.user.Role;
 import com.internplatform.user.User;
 import com.internplatform.user.UserRepository;
@@ -91,6 +93,9 @@ class CompanyApplicationControllerTest {
 
     @Autowired
     private CvStorageService cvStorageService;
+
+    @Autowired
+    private UserSubscriptionRepository userSubscriptionRepository;
 
     private User internUser;
     private User companyUser;
@@ -336,6 +341,31 @@ class CompanyApplicationControllerTest {
                 .andExpect(jsonPath("$.cv.contentType").value("application/pdf"))
                 .andExpect(jsonPath("$.cv.sizeBytes").value(pdfBytes("resume").length))
                 .andExpect(jsonPath("$.cv.storageKey").doesNotExist());
+    }
+
+    /** PATH Plus invariant (see the PATH Plus implementation plan, §11): a company must
+     *  never be able to see whether an applicant has PATH Plus — subscription status must
+     *  never influence hiring or ranking. Grants the applicant a real, active subscription
+     *  first, so this proves the data is withheld even when it exists, not merely absent
+     *  because nothing was ever subscribed. See CompanyBlindToSubscriptionStatusTest for the
+     *  complementary structural (ArchUnit) guarantee that no company-facing DTO could even
+     *  carry this field. */
+    @Test
+    void companyDetailNeverExposesApplicantSubscriptionStatusEvenWhenActive() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        Internship internship = createInternship(companyProfile);
+        InternshipApplication application = createApplication(internship, profile, pdfBytes("resume"), "resume.pdf");
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(userSubscriptionRepository, internUser.getId());
+
+        String responseBody = mockMvc.perform(get(detailUrl(internship.getId(), application.getId())).with(asCompany()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(responseBody.toLowerCase())
+                .doesNotContain("subscription")
+                .doesNotContain("entitlement")
+                .doesNotContain("plusactive")
+                .doesNotContain("\"plus\"");
     }
 
     @Test

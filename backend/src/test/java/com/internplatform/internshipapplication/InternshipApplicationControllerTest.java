@@ -316,6 +316,30 @@ class InternshipApplicationControllerTest {
         assertThat(all.get(0).getCvStorageKey()).isNotEqualTo(profile.getCvStorageKey());
     }
 
+    /** PATH Plus invariant (see the PATH Plus implementation plan, §11): browsing and
+     *  applying to internships stays free and unlimited for every student, regardless of
+     *  subscription state — PATH Plus only ever gates the five new features, never core
+     *  applying. No entitlement is granted to internUser anywhere in this test, proving no
+     *  application-count cap was ever introduced. */
+    @Test
+    void moreThanFiveApplicationsSucceedForANonPlusIntern() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-unlimited"), "resume.pdf");
+
+        for (int i = 0; i < 6; i++) {
+            Internship internship = createOpenInternalInternship();
+            mockMvc.perform(post(applyUrl(internship.getId()))
+                            .with(asIntern())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(validApplicationBody())))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(get("/api/v1/intern/applications").with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(6));
+    }
+
     // ===== AI-analysis consent (Stage 5B follow-up): captured once at submission time,
     // entirely optional, never required to apply or to receive deterministic screening =====
 
