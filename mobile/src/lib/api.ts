@@ -92,6 +92,8 @@ function friendlyMessageForStatus(status: number): string {
       return 'Invalid email or password.';
     case 403:
       return 'This account cannot do that right now.';
+    case 402:
+      return 'This is a PATH Plus feature.';
     case 409:
       return 'An account with this email already exists.';
     default:
@@ -1481,4 +1483,193 @@ export function getCandidateHistory(token: string, applicationId: string): Promi
  */
 export function advanceApplicationStage(token: string, applicationId: string): Promise<CandidateStage> {
   return apiPost<CandidateStage>(`/company/ats/applications/${applicationId}/advance`, undefined, { token });
+}
+
+// ===== PATH Plus: subscription/entitlement =====
+
+/** status is null when the user has never had any subscription row at all (vs. one that has
+ *  lapsed) — use this to tell "Try PATH Plus" apart from "Your PATH Plus has ended" in the UI. */
+export type SubscriptionStatus = 'ACTIVE' | 'GRACE' | 'EXPIRED' | 'REVOKED';
+
+export type EntitlementContext = {
+  active: boolean;
+  status: SubscriptionStatus | null;
+  currentPeriodEnd: string | null;
+  gracePeriodEnd: string | null;
+};
+
+export function getSubscriptionStatus(token: string): Promise<EntitlementContext> {
+  return apiGet<EntitlementContext>('/intern/subscriptions/status', { token });
+}
+
+/** Re-syncs entitlement state against the platform-specific receipt already on file for this
+ *  original transaction (e.g. after returning from the App Store purchase sheet, or a pull-to-
+ *  refresh on the paywall). Does not itself initiate a purchase — see the IAP library
+ *  integration, planned as its own separate commit. */
+export function syncSubscription(token: string, originalTransactionId: string): Promise<EntitlementContext> {
+  return apiPost<EntitlementContext>('/intern/subscriptions/sync', { originalTransactionId }, { token });
+}
+
+// ===== PATH Plus: PATH Connect (student side) =====
+// Browsing the directory is free for everyone; only submitting a request is Plus-gated (the
+// backend returns 402 — see isPaymentRequiredError below).
+
+export type RepresentativeDirectoryEntry = {
+  representativeId: string;
+  companyProfileId: string;
+  companyName: string;
+  displayName: string;
+  title: string | null;
+  bio: string | null;
+};
+
+export function listConnectDirectory(token: string): Promise<RepresentativeDirectoryEntry[]> {
+  return apiGet<RepresentativeDirectoryEntry[]>('/intern/path-connect/representatives', { token });
+}
+
+export function getConnectDirectoryEntry(token: string, representativeId: string): Promise<RepresentativeDirectoryEntry> {
+  return apiGet<RepresentativeDirectoryEntry>(`/intern/path-connect/representatives/${representativeId}`, { token });
+}
+
+export type ConnectRequestStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'WITHDRAWN';
+
+export type ConnectRequest = {
+  id: string;
+  representativeId: string;
+  representativeDisplayName: string;
+  companyName: string;
+  status: ConnectRequestStatus;
+  message: string;
+  responseMessage: string | null;
+  respondedAt: string | null;
+  createdAt: string;
+};
+
+export function createConnectRequest(
+  token: string,
+  payload: { representativeId: string; message: string },
+): Promise<ConnectRequest> {
+  return apiPost<ConnectRequest>('/intern/path-connect/requests', payload, { token });
+}
+
+export function listMyConnectRequests(token: string): Promise<ConnectRequest[]> {
+  return apiGet<ConnectRequest[]>('/intern/path-connect/requests', { token });
+}
+
+export function withdrawConnectRequest(token: string, requestId: string): Promise<ConnectRequest> {
+  return apiPatch<ConnectRequest>(`/intern/path-connect/requests/${requestId}/withdraw`, undefined, { token });
+}
+
+export type ReportReason = 'INAPPROPRIATE_CONTENT' | 'HARASSMENT' | 'SPAM' | 'OTHER';
+
+export type ConnectReport = {
+  id: string;
+  representativeId: string;
+  reason: ReportReason;
+  status: 'OPEN' | 'REVIEWED' | 'DISMISSED';
+  createdAt: string;
+};
+
+export function reportRepresentative(
+  token: string,
+  payload: { representativeId: string; requestId?: string; reason: ReportReason; details?: string },
+): Promise<ConnectReport> {
+  return apiPost<ConnectReport>('/intern/path-connect/reports', payload, { token });
+}
+
+export function blockRepresentative(token: string, representativeId: string): Promise<void> {
+  return apiPost<void>('/intern/path-connect/blocks', { representativeId }, { token });
+}
+
+export type BlockedRepresentative = {
+  representativeId: string;
+  companyName: string;
+  displayName: string;
+  createdAt: string;
+};
+
+export function listBlockedRepresentatives(token: string): Promise<BlockedRepresentative[]> {
+  return apiGet<BlockedRepresentative[]>('/intern/path-connect/blocks', { token });
+}
+
+export function unblockRepresentative(token: string, representativeId: string): Promise<void> {
+  return apiDelete<void>(`/intern/path-connect/blocks/${representativeId}`, { token });
+}
+
+// ===== Interview Feedback (intern side) =====
+// Free for every intern — published-only; never includes the company's internal notes/rating.
+
+export type InternCandidateFeedback = {
+  sessionId: string;
+  strengths: string | null;
+  growthAreas: string | null;
+  summary: string | null;
+  publishedAt: string;
+};
+
+export function listPublishedInterviewFeedback(token: string, applicationId: string): Promise<InternCandidateFeedback[]> {
+  return apiGet<InternCandidateFeedback[]>(`/intern/applications/${applicationId}/interview-feedback`, { token });
+}
+
+// ===== PATH Plus: CV Intelligence / Internship Fit / Skill-Gap Roadmap =====
+// Every function below is Plus-gated server-side (402 Payment Required when inactive) — see
+// isPaymentRequiredError.
+
+export type SkillInsight = {
+  skillId: string;
+  skillName: string;
+  strength: EvidenceStrength | null;
+  evidenceExcerpt: string | null;
+};
+
+export type CvAnalysisResult = {
+  strongSkills: SkillInsight[];
+  areasToStrengthen: SkillInsight[];
+  summary: string;
+};
+
+export function getCvAnalysis(token: string): Promise<CvAnalysisResult> {
+  return apiGet<CvAnalysisResult>('/intern/plus/cv-analysis', { token });
+}
+
+export type MatchedSkill = { skillId: string; skillName: string };
+
+export type InternshipFitResult = {
+  fitScore: number;
+  matchedSkills: MatchedSkill[];
+  missingSkills: MatchedSkill[];
+  summary: string;
+};
+
+export function getInternshipFit(token: string, internshipId: string): Promise<InternshipFitResult> {
+  return apiGet<InternshipFitResult>(`/intern/plus/internship-fit/${internshipId}`, { token });
+}
+
+export type RoadmapSourceType = 'CV_GAP' | 'INTERVIEW_FEEDBACK' | 'INTERNSHIP_FIT';
+export type RoadmapItemStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'DISMISSED';
+
+export type RoadmapItem = {
+  id: string;
+  skillId: string | null;
+  title: string;
+  description: string | null;
+  sourceType: RoadmapSourceType;
+  sourceReferenceId: string | null;
+  status: RoadmapItemStatus;
+  createdAt: string;
+};
+
+export function listRoadmapItems(token: string): Promise<RoadmapItem[]> {
+  return apiGet<RoadmapItem[]>('/intern/plus/roadmap', { token });
+}
+
+export function updateRoadmapItemStatus(token: string, itemId: string, status: RoadmapItemStatus): Promise<RoadmapItem> {
+  return apiPatch<RoadmapItem>(`/intern/plus/roadmap/${itemId}`, { status }, { token });
+}
+
+/** True for any PATH Plus-gated endpoint's rejection of an inactive subscription (402 Payment
+ *  Required — see EntitlementService.requireActive on the backend). Screens use this to show
+ *  the shared paywall prompt instead of a generic error state. */
+export function isPaymentRequiredError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 402;
 }
