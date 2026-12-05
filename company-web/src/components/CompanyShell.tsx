@@ -14,6 +14,9 @@ const NAV_ITEMS = [
   { label: 'Internships', to: '/internships', icon: 'briefcase' as const },
   { label: 'Screening profiles', to: '/screening-profiles', icon: 'target' as const },
   { label: 'Pipeline templates', to: '/pipeline-templates', icon: 'workflow' as const },
+  { label: 'PATH Connect settings', to: '/path-connect/settings', icon: 'settings' as const },
+  { label: 'PATH Connect representatives', to: '/path-connect/representatives', icon: 'users' as const },
+  { label: 'PATH Connect requests', to: '/path-connect/requests', icon: 'mail' as const },
   { label: 'Company profile', to: '/company-profile', icon: 'building' as const },
 ]
 
@@ -21,6 +24,9 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/company-profile')) return 'Company profile'
   if (pathname.startsWith('/screening-profiles')) return 'Screening profiles'
   if (pathname.startsWith('/pipeline-templates')) return 'Pipeline templates'
+  if (pathname.startsWith('/path-connect/settings')) return 'PATH Connect settings'
+  if (pathname.startsWith('/path-connect/representatives')) return 'PATH Connect representatives'
+  if (pathname.startsWith('/path-connect/requests')) return 'PATH Connect requests'
   if (pathname.startsWith('/internships')) return 'Internships'
   return 'Overview'
 }

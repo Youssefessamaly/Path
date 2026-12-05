@@ -1256,6 +1256,13 @@ export function InternshipDetailPage() {
           >
             Edit
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => navigate(`/internships/${internship.id}/candidates`)}
+          >
+            Candidates &amp; Interview Feedback
+          </button>
           {internship.applicationMethod === 'INTERNAL' && (
             <button
               type="button"

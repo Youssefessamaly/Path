@@ -1134,3 +1134,257 @@ export function updateApplicationStatus(
 ): Promise<{ applicationId: string; status: ApplicationStatus }> {
   return request('PATCH', `/company/internships/${internshipId}/applications/${applicationId}/status`, { status })
 }
+
+// ===== Applicants (candidates) — the minimal list/detail view Interview Feedback needs;
+// mirrors the backend's CompanyApplicationListItemResponse/CompanyApplicationDetailResponse
+// exactly (list deliberately omits what a detail view needs, and vice versa) =====
+
+export type CandidateListItem = {
+  applicationId: string
+  internshipId: string
+  applicantName: string | null
+  applicantPhotoUrl: string | null
+  status: ApplicationStatus
+  appliedAt: string
+  institutionName: string | null
+  academicLevel: 'HIGH_SCHOOL' | 'UNIVERSITY' | null
+  academicYear: number | null
+  major: string | null
+}
+
+export function listCandidates(internshipId: string): Promise<CandidateListItem[]> {
+  return request<CandidateListItem[]>('GET', `/company/internships/${internshipId}/applications`)
+}
+
+export type CandidateDetail = {
+  applicationId: string
+  internshipId: string
+  internshipTitle: string
+  status: ApplicationStatus
+  appliedAt: string
+  updatedAt: string
+  applicant: {
+    internProfileId: string
+    photoUrl: string | null
+    firstName: string | null
+    lastName: string | null
+    institutionName: string | null
+    academicLevel: 'HIGH_SCHOOL' | 'UNIVERSITY' | null
+    academicYear: number | null
+    major: string | null
+    expectedGraduationYear: number | null
+    skills: { id: string; name: string }[]
+    cvDetectedSkills: { id: string; name: string }[]
+  }
+  coverLetter: string | null
+  linkedinUrl: string | null
+  portfolioUrl: string | null
+  cv: { fileName: string; contentType: string; sizeBytes: number; uploadedAt: string } | null
+  answers: { questionId: string; questionText: string; answerText: string }[]
+}
+
+export function getCandidateDetail(internshipId: string, applicationId: string): Promise<CandidateDetail> {
+  return request<CandidateDetail>('GET', `/company/internships/${internshipId}/applications/${applicationId}`)
+}
+
+// ===== Interview Feedback & Growth — sessions, internal assessments, and the candidate-facing
+// feedback approval workflow. Any active company member may record a session/assessment/draft;
+// only the OWNER may approve/publish or edit already-published content (see the backend's
+// CandidateFeedbackService Javadoc for why). =====
+
+export type InterviewSession = {
+  id: string
+  applicationId: string
+  interviewerUserId: string | null
+  stageId: string | null
+  scheduledAt: string
+  conductedAt: string | null
+  createdAt: string
+}
+
+export function listInterviewSessions(applicationId: string): Promise<InterviewSession[]> {
+  return request<InterviewSession[]>('GET', `/company/applications/${applicationId}/interview-sessions`)
+}
+
+export function createInterviewSession(
+  applicationId: string,
+  payload: { scheduledAt: string; interviewerUserId?: string; stageId?: string },
+): Promise<InterviewSession> {
+  return request<InterviewSession>('POST', `/company/applications/${applicationId}/interview-sessions`, payload)
+}
+
+export function markInterviewSessionConducted(applicationId: string, sessionId: string): Promise<InterviewSession> {
+  return request<InterviewSession>(
+    'PATCH',
+    `/company/applications/${applicationId}/interview-sessions/${sessionId}/mark-conducted`,
+  )
+}
+
+export type OverallRating = 'STRONG_YES' | 'YES' | 'NEUTRAL' | 'NO' | 'STRONG_NO'
+
+export type InterviewAssessment = {
+  sessionId: string
+  overallRating: OverallRating | null
+  structuredScoresJson: string | null
+  internalNotes: string | null
+}
+
+export function getInterviewAssessment(sessionId: string): Promise<InterviewAssessment> {
+  return request<InterviewAssessment>('GET', `/company/interview-sessions/${sessionId}/assessment`)
+}
+
+export function saveInterviewAssessment(
+  sessionId: string,
+  payload: { overallRating?: OverallRating | null; internalNotes?: string },
+): Promise<InterviewAssessment> {
+  return request<InterviewAssessment>('PUT', `/company/interview-sessions/${sessionId}/assessment`, payload)
+}
+
+export type FeedbackStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'PUBLISHED'
+
+export type CandidateFeedback = {
+  sessionId: string
+  status: FeedbackStatus
+  strengths: string | null
+  growthAreas: string | null
+  summary: string | null
+  approvedByUserId: string | null
+  approvedAt: string | null
+  publishedAt: string | null
+}
+
+export type CandidateFeedbackDraft = { strengths?: string; growthAreas?: string; summary?: string }
+
+export function getCandidateFeedback(sessionId: string): Promise<CandidateFeedback> {
+  return request<CandidateFeedback>('GET', `/company/interview-sessions/${sessionId}/candidate-feedback`)
+}
+
+export function saveCandidateFeedbackDraft(sessionId: string, payload: CandidateFeedbackDraft): Promise<CandidateFeedback> {
+  return request<CandidateFeedback>('PUT', `/company/interview-sessions/${sessionId}/candidate-feedback`, payload)
+}
+
+export function submitCandidateFeedback(sessionId: string): Promise<CandidateFeedback> {
+  return request<CandidateFeedback>('PATCH', `/company/interview-sessions/${sessionId}/candidate-feedback/submit`)
+}
+
+/** OWNER-only — the backend returns 403 for anyone else. */
+export function approveCandidateFeedback(sessionId: string): Promise<CandidateFeedback> {
+  return request<CandidateFeedback>('PATCH', `/company/interview-sessions/${sessionId}/candidate-feedback/approve`)
+}
+
+/** OWNER-only. */
+export function publishCandidateFeedback(sessionId: string): Promise<CandidateFeedback> {
+  return request<CandidateFeedback>('PATCH', `/company/interview-sessions/${sessionId}/candidate-feedback/publish`)
+}
+
+/** OWNER-only — editing already-published content. A revision capturing the prior text is
+ *  recorded automatically; see listCandidateFeedbackRevisions. */
+export function editPublishedCandidateFeedback(sessionId: string, payload: CandidateFeedbackDraft): Promise<CandidateFeedback> {
+  return request<CandidateFeedback>('PUT', `/company/interview-sessions/${sessionId}/candidate-feedback/published`, payload)
+}
+
+export type CandidateFeedbackRevision = {
+  id: string
+  editedByUserId: string
+  previousStrengths: string | null
+  previousGrowthAreas: string | null
+  previousSummary: string | null
+  previousStatus: FeedbackStatus
+  newStatus: FeedbackStatus
+  editedAt: string
+}
+
+export function listCandidateFeedbackRevisions(sessionId: string): Promise<CandidateFeedbackRevision[]> {
+  return request<CandidateFeedbackRevision[]>('GET', `/company/interview-sessions/${sessionId}/candidate-feedback/revisions`)
+}
+
+// ===== PATH Connect (company side) — settings, representative invite/accept/decline/revoke,
+// and the request inbox. Subscription status is never visible here — PATH Connect is gated by
+// company settings/approval only, never by any student's Plus status. =====
+
+export type PathConnectCompanySettings = {
+  companyProfileId: string
+  enabled: boolean
+  monthlyRequestCapacity: number
+}
+
+export function getPathConnectSettings(): Promise<PathConnectCompanySettings> {
+  return request<PathConnectCompanySettings>('GET', '/company/path-connect/settings')
+}
+
+export function updatePathConnectSettings(payload: { enabled: boolean; monthlyRequestCapacity: number }): Promise<PathConnectCompanySettings> {
+  return request<PathConnectCompanySettings>('PUT', '/company/path-connect/settings', payload)
+}
+
+export type RepresentativeStatus = 'INVITED' | 'ACTIVE' | 'DECLINED' | 'REVOKED'
+
+export type Representative = {
+  id: string
+  companyProfileId: string
+  userId: string
+  email: string | null
+  status: RepresentativeStatus
+  displayName: string
+  title: string | null
+  bio: string | null
+  acceptedAt: string | null
+  createdAt: string
+}
+
+export function listRepresentatives(): Promise<Representative[]> {
+  return request<Representative[]>('GET', '/company/path-connect/representatives')
+}
+
+export function inviteRepresentative(payload: {
+  email: string
+  displayName: string
+  title?: string
+  bio?: string
+}): Promise<Representative> {
+  return request<Representative>('POST', '/company/path-connect/representatives', payload)
+}
+
+/** OWNER-only. */
+export function revokeRepresentative(representativeId: string): Promise<Representative> {
+  return request<Representative>('PATCH', `/company/path-connect/representatives/${representativeId}/revoke`)
+}
+
+/** The caller's own representative record, if any — any COMPANY-role user may call this for
+ *  themselves, no OWNER/approval gate. */
+export function getMyRepresentativeStatus(): Promise<Representative> {
+  return request<Representative>('GET', '/company/path-connect/representatives/me')
+}
+
+export function acceptRepresentativeInvite(): Promise<Representative> {
+  return request<Representative>('PATCH', '/company/path-connect/representatives/me/accept')
+}
+
+export function declineRepresentativeInvite(): Promise<Representative> {
+  return request<Representative>('PATCH', '/company/path-connect/representatives/me/decline')
+}
+
+export type ConnectRequestStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'WITHDRAWN'
+
+/** The caller's own inbox — scoped to their own representative_id by the backend, so one
+ *  representative structurally cannot see another's requests at the same company. */
+export type RepresentativeInboxRequest = {
+  id: string
+  internUserId: string
+  internDisplayName: string | null
+  status: ConnectRequestStatus
+  message: string
+  responseMessage: string | null
+  respondedAt: string | null
+  createdAt: string
+}
+
+export function listMyConnectInbox(): Promise<RepresentativeInboxRequest[]> {
+  return request<RepresentativeInboxRequest[]>('GET', '/company/path-connect/requests')
+}
+
+export function respondToConnectRequest(
+  requestId: string,
+  payload: { status: 'ACCEPTED' | 'DECLINED'; responseMessage?: string },
+): Promise<RepresentativeInboxRequest> {
+  return request<RepresentativeInboxRequest>('PATCH', `/company/path-connect/requests/${requestId}/respond`, payload)
+}

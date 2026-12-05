@@ -17,6 +17,11 @@ import { PipelineTemplatesListPage } from './pages/pipeline-templates/PipelineTe
 import { PipelineTemplateEditorPage } from './pages/pipeline-templates/PipelineTemplateEditorPage'
 import { ScreeningProfilesListPage } from './pages/screening-profiles/ScreeningProfilesListPage'
 import { ScreeningProfileEditorPage } from './pages/screening-profiles/ScreeningProfileEditorPage'
+import { CandidatesListPage } from './pages/candidates/CandidatesListPage'
+import { CandidateDetailPage } from './pages/candidates/CandidateDetailPage'
+import { PathConnectSettingsPage } from './pages/path-connect/SettingsPage'
+import { PathConnectRepresentativesPage } from './pages/path-connect/RepresentativesPage'
+import { PathConnectRequestsInboxPage } from './pages/path-connect/RequestsInboxPage'
 
 /**
  * Route map:
@@ -71,6 +76,11 @@ function App() {
           <Route path="/pipeline-templates/:templateId" element={<PipelineTemplateEditorPage />} />
           <Route path="/screening-profiles" element={<ScreeningProfilesListPage />} />
           <Route path="/screening-profiles/:profileId" element={<ScreeningProfileEditorPage />} />
+          <Route path="/internships/:internshipId/candidates" element={<CandidatesListPage />} />
+          <Route path="/internships/:internshipId/candidates/:applicationId" element={<CandidateDetailPage />} />
+          <Route path="/path-connect/settings" element={<PathConnectSettingsPage />} />
+          <Route path="/path-connect/representatives" element={<PathConnectRepresentativesPage />} />
+          <Route path="/path-connect/requests" element={<PathConnectRequestsInboxPage />} />
         </Route>
 
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
