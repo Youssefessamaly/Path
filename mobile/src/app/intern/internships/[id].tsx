@@ -409,6 +409,13 @@ function InternInternshipDetailsScreen({ internshipId }: { internshipId: string 
           </Pressable>
         </View>
 
+        <PathoraButton
+          label="See your fit for this role"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/intern/plus/internship-fit/[internshipId]', params: { internshipId } })}
+          style={styles.fitButton}
+        />
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -490,6 +497,7 @@ const styles = StyleSheet.create({
   applyPressed: { transform: [{ scale: 0.988 }], opacity: 0.9 },
   applyGradient: { minHeight: 53, paddingHorizontal: 17, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 11 },
   applyLabel: { color: '#FFFFFF', fontFamily: PathoraFonts.en.bold, fontSize: 13.5, textAlign: 'center', flexShrink: 1 },
+  fitButton: { marginTop: PathoraSpacing[16] },
   stateHeader: { paddingTop: 11, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 8 },
   stateHeaderTitle: { fontFamily: PathoraFonts.en.bold, color: PathoraColors.ink900, fontSize: 14 },
   centerContent: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: PathoraSpacing[24], paddingBottom: 110, gap: 13 },

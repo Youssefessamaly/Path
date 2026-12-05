@@ -112,6 +112,21 @@ function ApplicationDetailsScreen({ applicationId }: { applicationId: string }) 
           </View>
         </ApplicationDetailCard>
 
+        <ApplicationDetailCard label="Interview feedback">
+          <View style={styles.statusMessage}>
+            <SymbolView name={{ ios: 'checkmark.message', android: 'rate_review', web: 'rate_review' }} size={20} tintColor={PathoraColors.teal600} />
+            <Text style={styles.explanation}>
+              Free for every student. If this company interviews you and shares feedback, you'll find it here.
+            </Text>
+          </View>
+          <PathoraButton
+            label="View interview feedback"
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/intern/applications/[id]/interview-feedback', params: { id: applicationId } })}
+            style={styles.withdrawButton}
+          />
+        </ApplicationDetailCard>
+
         <ApplicationDetailCard label="Submitted CV">
           <View style={styles.cvRow}>
             <View style={styles.cvIcon}>

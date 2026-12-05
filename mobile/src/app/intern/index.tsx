@@ -1,6 +1,7 @@
 import { useRouter, useFocusEffect } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DashboardWelcomeHeader } from '@/components/dashboard-welcome-header';
@@ -168,6 +169,21 @@ function InternHomeScreen() {
             />
           )}
 
+          <Pressable
+            onPress={() => router.push('/intern/plus')}
+            accessibilityRole="button"
+            accessibilityLabel="Open PATH Plus"
+            style={({ pressed }) => [styles.plusCard, pressed && styles.plusCardPressed]}>
+            <View style={styles.plusIcon}>
+              <SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={20} tintColor={PathoraColors.surface} />
+            </View>
+            <View style={styles.plusCopy}>
+              <Text style={styles.plusTitle}>PATH Plus</Text>
+              <Text style={styles.plusSubtitle}>Career guidance, interview coaching, CV intelligence, and your skill-gap roadmap.</Text>
+            </View>
+            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={16} tintColor={PathoraColors.textTertiary} />
+          </Pressable>
+
           <View style={styles.metricsRow}>
             <PathoraMetricCard
               label="Applications"
@@ -257,6 +273,19 @@ const styles = StyleSheet.create({
     minWidth: 140,
   },
   metricsRow: { flexDirection: 'row', gap: PathoraSpacing[8] },
+  plusCard: {
+    flexDirection: 'row', alignItems: 'center', gap: PathoraSpacing[12],
+    backgroundColor: PathoraColors.ink900, borderRadius: PathoraRadius[14],
+    padding: PathoraSpacing[16],
+  },
+  plusCardPressed: { opacity: 0.88 },
+  plusIcon: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  plusCopy: { flex: 1, gap: 3 },
+  plusTitle: { fontFamily: PathoraFonts.en.extraBold, fontSize: 15, color: PathoraColors.surface },
+  plusSubtitle: { fontFamily: PathoraFonts.en.medium, fontSize: 12, lineHeight: 17, color: 'rgba(255,255,255,0.75)' },
   emptyState: {
     borderRadius: PathoraRadius[14],
     backgroundColor: PathoraColors.surface,
