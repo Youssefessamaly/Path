@@ -15,6 +15,7 @@ import { InternshipsPage } from './pages/InternshipsPage'
 import { LoginPage } from './pages/LoginPage'
 import { ModerationPage } from './pages/ModerationPage'
 import { OverviewPage } from './pages/OverviewPage'
+import { PathConnectReportsPage } from './pages/PathConnectReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersPage } from './pages/UsersPage'
@@ -30,6 +31,7 @@ import { UsersPage } from './pages/UsersPage'
  *   /requests, /requests/:id       protected — the PENDING company-request review queue (unchanged)
  *   /analytics                     protected — platform analytics + CSV export
  *   /moderation                    protected — admin-raised moderation flags
+ *   /path-connect-reports          protected — real end-user reports on PATH Connect representatives
  *   /audit-log                     protected — sensitive admin action history
  *   /settings                      protected — admin profile, logout, read-only platform config
  * Anything else redirects to /overview, which itself redirects an unauthenticated visitor to
@@ -61,6 +63,7 @@ function App() {
           <Route path="/requests/:companyId" element={<CompanyRequestDetailPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="/moderation" element={<ModerationPage />} />
+          <Route path="/path-connect-reports" element={<PathConnectReportsPage />} />
           <Route path="/audit-log" element={<AuditLogPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

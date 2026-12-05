@@ -570,6 +570,41 @@ export function resolveModerationFlag(flagId: string, resolutionNote: string): P
   return request<ModerationFlag>('PATCH', `/admin/moderation-flags/${flagId}/resolve`, { resolutionNote })
 }
 
+// ===== PATH Connect reports (real end-user reports — distinct from the admin-raised
+// moderation flags above; see the backend's path_connect_reports migration comment) =====
+
+export type PathConnectReportReason = 'INAPPROPRIATE_CONTENT' | 'HARASSMENT' | 'SPAM' | 'OTHER'
+export type PathConnectReportStatus = 'OPEN' | 'REVIEWED' | 'DISMISSED'
+
+export type PathConnectReport = {
+  id: string
+  reporterEmail: string | null
+  representativeId: string
+  representativeDisplayName: string | null
+  companyName: string | null
+  requestId: string | null
+  reason: PathConnectReportReason
+  details: string | null
+  status: PathConnectReportStatus
+  reviewedByAdminEmail: string | null
+  reviewedAt: string | null
+  resolutionNote: string | null
+  createdAt: string
+}
+
+export function listPathConnectReports(
+  params: { status?: PathConnectReportStatus; page?: number; size?: number } = {},
+): Promise<Page<PathConnectReport>> {
+  return request<Page<PathConnectReport>>('GET', `/admin/path-connect-reports${buildQuery(params)}`)
+}
+
+export function reviewPathConnectReport(
+  reportId: string,
+  payload: { status: 'REVIEWED' | 'DISMISSED'; resolutionNote?: string; revokeRepresentative: boolean },
+): Promise<PathConnectReport> {
+  return request<PathConnectReport>('PATCH', `/admin/path-connect-reports/${reportId}/review`, payload)
+}
+
 // ===== Settings (read-only, no secrets) =====
 
 export type AdminSettings = {
