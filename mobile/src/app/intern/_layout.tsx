@@ -59,6 +59,17 @@ export default function InternTabsLayout() {
         <Tabs.Screen name="favorites" options={{ title: 'Favorites' }} />
         <Tabs.Screen name="applications" options={{ title: 'Applications' }} />
         <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+        {/* A route left undeclared here is NOT reliably reachable via router.push — the
+         * tab press/call fires but silently no-ops (confirmed: this was the actual bug
+         * behind the "PATH Plus card does nothing" report). It must be explicitly
+         * declared as a Tabs.Screen to register it with the tab navigator's own
+         * dispatch. Deliberately no `options={{ href: null }}` here: that makes a
+         * screen's href absent for <Link>, but also makes it unreachable via
+         * router.push/navigate (confirmed the same way) — not what we want, since we
+         * still need to push here programmatically from the Home screen's card.
+         * InternLiquidTabBar's own TAB_DEFINITIONS filter (unrelated to this option)
+         * already hides it from our custom tab bar regardless. */}
+        <Tabs.Screen name="plus" />
       </Tabs>
     </InternTabsGuard>
   );
