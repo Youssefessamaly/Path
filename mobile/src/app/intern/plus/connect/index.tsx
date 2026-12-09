@@ -9,9 +9,10 @@ import { pathoraCardSurface } from '@/components/pathora-card-styles';
 import { PathoraButton } from '@/components/pathora-button';
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
 import { PathoraInlineNotice } from '@/components/pathora-inline-notice';
+import { PathoraPlusPaywall } from '@/components/pathora-plus-paywall';
 import { PathoraColors, PathoraFonts } from '@/constants/pathora-theme';
 import { useAuth } from '@/context/auth-context';
-import { listConnectDirectory, type RepresentativeDirectoryEntry } from '@/lib/api';
+import { isPaymentRequiredError, listConnectDirectory, type RepresentativeDirectoryEntry } from '@/lib/api';
 import { describeOnboardingError } from '@/lib/onboarding';
 
 function RepresentativeCard({ entry, onPress }: { entry: RepresentativeDirectoryEntry; onPress: () => void }) {
@@ -32,15 +33,21 @@ function ConnectDirectoryScreen() {
   const { token } = useAuth();
   const [entries, setEntries] = useState<RepresentativeDirectoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paymentRequired, setPaymentRequired] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
+    setError(null);
+    setPaymentRequired(false);
     try {
       const data = await listConnectDirectory(token);
       setEntries(data);
-      setError(null);
     } catch (err) {
-      setError(describeOnboardingError(err));
+      if (isPaymentRequiredError(err)) {
+        setPaymentRequired(true);
+      } else {
+        setError(describeOnboardingError(err));
+      }
     }
   }, [token]);
 
@@ -54,34 +61,40 @@ function ConnectDirectoryScreen() {
           onBack={() => router.back()}
           eyebrow="PATH CONNECT"
           title="Find a mentor"
-          subtitle="Browsing is always free. Sending a request needs PATH Plus."
+          subtitle="Get career guidance directly from company representatives."
         />
 
-        <PathoraButton label="My requests" variant="secondary" onPress={() => router.push('/intern/plus/connect/requests')} />
+        {paymentRequired ? (
+          <PathoraPlusPaywall feature="PATH Connect" />
+        ) : (
+          <>
+            <PathoraButton label="My requests" variant="secondary" onPress={() => router.push('/intern/plus/connect/requests')} />
 
-        {error ? <PathoraInlineNotice message={error} /> : null}
-        {!error && entries === null ? (
-          <View style={styles.loading}><ActivityIndicator color={PathoraColors.teal600} /></View>
-        ) : null}
+            {error ? <PathoraInlineNotice message={error} /> : null}
+            {!error && entries === null ? (
+              <View style={styles.loading}><ActivityIndicator color={PathoraColors.teal600} /></View>
+            ) : null}
 
-        {entries && entries.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No representatives yet</Text>
-            <Text style={styles.emptyBody}>Companies will appear here once they opt in to PATH Connect.</Text>
-          </View>
-        ) : null}
+            {entries && entries.length === 0 ? (
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>No representatives yet</Text>
+                <Text style={styles.emptyBody}>Companies will appear here once they opt in to PATH Connect.</Text>
+              </View>
+            ) : null}
 
-        {entries && entries.length > 0 ? (
-          <View style={styles.list}>
-            {entries.map((entry) => (
-              <RepresentativeCard
-                key={entry.representativeId}
-                entry={entry}
-                onPress={() => router.push({ pathname: '/intern/plus/connect/[representativeId]', params: { representativeId: entry.representativeId } })}
-              />
-            ))}
-          </View>
-        ) : null}
+            {entries && entries.length > 0 ? (
+              <View style={styles.list}>
+                {entries.map((entry) => (
+                  <RepresentativeCard
+                    key={entry.representativeId}
+                    entry={entry}
+                    onPress={() => router.push({ pathname: '/intern/plus/connect/[representativeId]', params: { representativeId: entry.representativeId } })}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

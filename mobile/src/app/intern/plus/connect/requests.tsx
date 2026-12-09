@@ -8,9 +8,10 @@ import { pathoraCardSurface } from '@/components/pathora-card-styles';
 import { PathoraButton } from '@/components/pathora-button';
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
 import { PathoraInlineNotice } from '@/components/pathora-inline-notice';
+import { PathoraPlusPaywall } from '@/components/pathora-plus-paywall';
 import { PathoraColors, PathoraFonts } from '@/constants/pathora-theme';
 import { useAuth } from '@/context/auth-context';
-import { listMyConnectRequests, withdrawConnectRequest, type ConnectRequest } from '@/lib/api';
+import { isPaymentRequiredError, listMyConnectRequests, withdrawConnectRequest, type ConnectRequest } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/date';
 import { describeOnboardingError } from '@/lib/onboarding';
 
@@ -62,16 +63,22 @@ function ConnectRequestsScreen() {
   const { token } = useAuth();
   const [requests, setRequests] = useState<ConnectRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paymentRequired, setPaymentRequired] = useState(false);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
+    setError(null);
+    setPaymentRequired(false);
     try {
       const data = await listMyConnectRequests(token);
       setRequests(data);
-      setError(null);
     } catch (err) {
-      setError(describeOnboardingError(err));
+      if (isPaymentRequiredError(err)) {
+        setPaymentRequired(true);
+      } else {
+        setError(describeOnboardingError(err));
+      }
     }
   }, [token]);
 
@@ -101,19 +108,20 @@ function ConnectRequestsScreen() {
           subtitle="Everything you've sent to company representatives."
         />
 
-        {error ? <PathoraInlineNotice message={error} /> : null}
-        {!error && requests === null ? (
+        {paymentRequired ? <PathoraPlusPaywall feature="PATH Connect" /> : null}
+        {!paymentRequired && error ? <PathoraInlineNotice message={error} /> : null}
+        {!paymentRequired && !error && requests === null ? (
           <View style={styles.loading}><ActivityIndicator color={PathoraColors.teal600} /></View>
         ) : null}
 
-        {requests && requests.length === 0 ? (
+        {!paymentRequired && requests && requests.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No requests yet</Text>
             <Text style={styles.emptyBody}>Browse the directory and send a request to get started.</Text>
           </View>
         ) : null}
 
-        {requests && requests.length > 0 ? (
+        {!paymentRequired && requests && requests.length > 0 ? (
           <View style={styles.list}>
             {requests.map((request) => (
               <RequestCard

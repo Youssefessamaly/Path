@@ -8,9 +8,10 @@ import { pathoraCardSurface } from '@/components/pathora-card-styles';
 import { PathoraButton } from '@/components/pathora-button';
 import { PathoraDetailHeader } from '@/components/pathora-detail-header';
 import { PathoraInlineNotice } from '@/components/pathora-inline-notice';
+import { PathoraPlusPaywall } from '@/components/pathora-plus-paywall';
 import { PathoraColors, PathoraFonts } from '@/constants/pathora-theme';
 import { useAuth } from '@/context/auth-context';
-import { listPublishedInterviewFeedback, type InternCandidateFeedback } from '@/lib/api';
+import { isPaymentRequiredError, listPublishedInterviewFeedback, type InternCandidateFeedback } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/date';
 import { describeOnboardingError } from '@/lib/onboarding';
 
@@ -45,15 +46,21 @@ function InterviewFeedbackScreen({ applicationId }: { applicationId: string }) {
   const { token } = useAuth();
   const [feedback, setFeedback] = useState<InternCandidateFeedback[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paymentRequired, setPaymentRequired] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
+    setError(null);
+    setPaymentRequired(false);
     try {
       const data = await listPublishedInterviewFeedback(token, applicationId);
       setFeedback(data);
-      setError(null);
     } catch (err) {
-      setError(describeOnboardingError(err));
+      if (isPaymentRequiredError(err)) {
+        setPaymentRequired(true);
+      } else {
+        setError(describeOnboardingError(err));
+      }
     }
   }, [token, applicationId]);
 
@@ -65,17 +72,18 @@ function InterviewFeedbackScreen({ applicationId }: { applicationId: string }) {
         <PathoraDetailHeader
           horizontalInset={24}
           onBack={() => router.back()}
-          eyebrow="FREE FOR EVERY STUDENT"
+          eyebrow="PATH PLUS"
           title="Interview feedback"
-          subtitle="Shared by the company once they choose to publish it."
+          subtitle="Detailed feedback and interview outcomes from companies you've interviewed with."
         />
 
-        {error ? <PathoraInlineNotice message={error} /> : null}
-        {!error && feedback === null ? (
+        {paymentRequired ? <PathoraPlusPaywall feature="Interview Feedback & Growth" /> : null}
+        {!paymentRequired && error ? <PathoraInlineNotice message={error} /> : null}
+        {!paymentRequired && !error && feedback === null ? (
           <View style={styles.loading}><ActivityIndicator color={PathoraColors.teal600} /></View>
         ) : null}
 
-        {feedback && feedback.length === 0 ? (
+        {!paymentRequired && feedback && feedback.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No feedback shared yet</Text>
             <Text style={styles.emptyBody}>
@@ -84,7 +92,7 @@ function InterviewFeedbackScreen({ applicationId }: { applicationId: string }) {
           </View>
         ) : null}
 
-        {feedback && feedback.length > 0 ? (
+        {!paymentRequired && feedback && feedback.length > 0 ? (
           <>
             <View style={styles.list}>
               {feedback.map((item) => <FeedbackCard key={item.sessionId} feedback={item} />)}

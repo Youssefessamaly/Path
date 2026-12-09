@@ -37,6 +37,7 @@ function RepresentativeDetailScreen({ representativeId }: { representativeId: st
 
   const [entry, setEntry] = useState<RepresentativeDirectoryEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [directoryPaymentRequired, setDirectoryPaymentRequired] = useState(false);
 
   const [message, setMessage] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
@@ -52,12 +53,17 @@ function RepresentativeDetailScreen({ representativeId }: { representativeId: st
 
   const load = useCallback(async () => {
     if (!token) return;
+    setError(null);
+    setDirectoryPaymentRequired(false);
     try {
       const data = await getConnectDirectoryEntry(token, representativeId);
       setEntry(data);
-      setError(null);
     } catch (err) {
-      setError(describeOnboardingError(err));
+      if (isPaymentRequiredError(err)) {
+        setDirectoryPaymentRequired(true);
+      } else {
+        setError(describeOnboardingError(err));
+      }
     }
   }, [token, representativeId]);
 
@@ -119,6 +125,17 @@ function RepresentativeDetailScreen({ representativeId }: { representativeId: st
       setReportSubmitting(false);
     }
   };
+
+  if (directoryPaymentRequired) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <ScrollView style={{ backgroundColor: PathoraColors.paper }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <PathoraDetailHeader horizontalInset={24} onBack={() => router.back()} eyebrow="PATH CONNECT" title="PATH Connect" />
+          <PathoraPlusPaywall feature="PATH Connect" />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   if (error || !entry) {
     return (

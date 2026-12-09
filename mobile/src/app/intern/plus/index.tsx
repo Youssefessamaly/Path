@@ -112,7 +112,7 @@ function PlusHubScreen() {
           <FeatureRow
             icon={{ ios: 'person.2.fill', android: 'groups', web: 'groups' }}
             title="PATH Connect"
-            subtitle="Get career guidance directly from company reps — browsing is always free."
+            subtitle="Get career guidance directly from company representatives."
             onPress={() => router.push('/intern/plus/connect')}
           />
           <FeatureRow
