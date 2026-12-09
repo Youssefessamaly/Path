@@ -33,6 +33,15 @@ export function LoginPage() {
   // registration or password reset — never put in the URL, and cleared on next render by
   // history.replaceState (see the effect below) so a page refresh doesn't keep re-showing it.
   const successMessage = (location.state as { message?: string } | null)?.message ?? null
+  // Set by ProtectedRoute when it redirected a deep link here. Only trust it as a same-origin
+  // app path (never an absolute/external URL) so a successful sign-in can resume where the
+  // user actually meant to go instead of always landing on the generic dashboard.
+  const requestedFrom =
+    (location.state as { from?: { pathname: string; search: string; hash: string } } | null)?.from ?? null
+  const redirectTarget =
+    requestedFrom && requestedFrom.pathname.startsWith('/') && !requestedFrom.pathname.startsWith('//')
+      ? `${requestedFrom.pathname}${requestedFrom.search}${requestedFrom.hash}`
+      : '/dashboard'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -55,7 +64,7 @@ export function LoginPage() {
     setIsSubmitting(true)
     try {
       await login(email.trim(), password)
-      navigate('/dashboard', { replace: true })
+      navigate(redirectTarget, { replace: true })
     } catch (loginError) {
       setError(describeLoginError(loginError))
     } finally {
