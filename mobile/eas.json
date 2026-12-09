@@ -3,6 +3,16 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "http://192.168.1.23:8080/api/v1"
+      }
+    },
     "production": {
       "distribution": "store",
       "environment": "production",
