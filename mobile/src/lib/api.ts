@@ -698,6 +698,10 @@ export type CompanyInternship = {
   status: InternshipStatus;
   skills: InternProfileSkill[];
   targetMajors: string[];
+  /** Optional eligibility restrictions (V48) — distinct from targetMajors (feed-scoring only).
+   *  Empty means open to every university/major. Not a PATH Plus feature. */
+  allowedUniversities: string[];
+  allowedMajors: string[];
   minimumAcademicYear: number | null;
   applicationMethod: ApplicationMethod;
   /** Always null for INTERNAL; a validated http(s) URL for EXTERNAL. */
@@ -716,6 +720,8 @@ export type CompanyInternshipCreatePayload = {
   durationMonths?: number;
   skillIds: string[];
   targetMajors?: string[];
+  allowedUniversities?: string[];
+  allowedMajors?: string[];
   minimumAcademicYear?: number | null;
   applicationMethod: ApplicationMethod;
   /** Required (and only meaningful) when applicationMethod is EXTERNAL; omit for INTERNAL. */
@@ -745,6 +751,8 @@ export type CompanyInternshipUpdatePayload = Partial<{
   durationMonths: number;
   skillIds: string[];
   targetMajors: string[];
+  allowedUniversities: string[];
+  allowedMajors: string[];
   applicationMethod: ApplicationMethod;
   externalApplicationUrl: string;
 }> & {
@@ -783,7 +791,14 @@ export function closeCompanyInternship(token: string, internshipId: string): Pro
  * internship. Never shown to users as this raw enum label — see
  * APPLICATION_QUESTION_TYPE_LABELS in @/lib/internship-options.
  */
-export type ApplicationQuestionType = 'SHORT_TEXT' | 'LONG_TEXT';
+export type ApplicationQuestionType = 'SHORT_TEXT' | 'LONG_TEXT' | 'MULTIPLE_CHOICE';
+
+/** Mirrors the backend's InternshipApplicationQuestionOptionResponse. */
+export type ApplicationQuestionOption = {
+  id: string;
+  optionText: string;
+  displayOrder: number;
+};
 
 export type ApplicationQuestion = {
   id: string;
@@ -792,6 +807,9 @@ export type ApplicationQuestion = {
   questionType: ApplicationQuestionType;
   required: boolean;
   displayOrder: number;
+  /** Always empty for SHORT_TEXT/LONG_TEXT; 2-10 entries, in order, for MULTIPLE_CHOICE —
+   *  single-select only (radio buttons). */
+  options: ApplicationQuestionOption[];
   createdAt: string;
   updatedAt: string;
 };
@@ -801,6 +819,9 @@ export type ApplicationQuestionCreatePayload = {
   questionType: ApplicationQuestionType;
   required: boolean;
   displayOrder: number;
+  /** Required (2-10 non-blank entries) when questionType is MULTIPLE_CHOICE; omit/leave empty
+   *  otherwise. */
+  options?: string[];
 };
 
 /**
@@ -918,6 +939,10 @@ export type CompanyApplicationAnswer = {
   required: boolean;
   displayOrder: number;
   answer: string;
+  /** The selected option's id, for a MULTIPLE_CHOICE answer only — null for SHORT_TEXT/
+   *  LONG_TEXT. `answer` above already holds that option's text, so this is only needed to
+   *  highlight the exact chosen option rather than matching on text. */
+  selectedOptionId: string | null;
 };
 
 /**
@@ -1036,6 +1061,17 @@ export type InternInternship = {
   targetMajors: string[];
   /** Eligibility requirement only — does not contribute to relevancePercentage. */
   minimumAcademicYear: number | null;
+  /**
+   * University/major restrictions (V48) — distinct from targetMajors (feed-scoring only) and
+   * minimumAcademicYear. Unlike those, an ineligible student still sees this internship in the
+   * feed/detail/favorites; `eligible`/`ineligibilityReason` below say whether THIS student can
+   * actually submit an application, computed server-side from the student's own profile.
+   */
+  allowedUniversities: string[];
+  allowedMajors: string[];
+  eligible: boolean;
+  /** Present only when eligible is false — a human-readable reason to show before applying. */
+  ineligibilityReason?: string | null;
   applicationMethod: ApplicationMethod;
   /** Always null for INTERNAL; a validated http(s) URL for EXTERNAL. */
   externalApplicationUrl: string | null;
@@ -1090,6 +1126,9 @@ export type InternApplicationAnswer = {
   required: boolean;
   displayOrder: number;
   answer: string;
+  /** The selected option's id, for a MULTIPLE_CHOICE answer only — null for SHORT_TEXT/
+   *  LONG_TEXT. */
+  selectedOptionId: string | null;
 };
 
 /**
@@ -1152,7 +1191,10 @@ export function getInternApplicationQuestions(
 
 export type InternshipApplicationAnswerSubmission = {
   questionId: string;
-  answer: string;
+  /** SHORT_TEXT/LONG_TEXT answer text. Omit for a MULTIPLE_CHOICE question — use optionId. */
+  answer?: string;
+  /** The selected option id, for a MULTIPLE_CHOICE question only. */
+  optionId?: string;
 };
 
 /**
@@ -1508,6 +1550,35 @@ export function getSubscriptionStatus(token: string): Promise<EntitlementContext
  *  integration, planned as its own separate commit. */
 export function syncSubscription(token: string, originalTransactionId: string): Promise<EntitlementContext> {
   return apiPost<EntitlementContext>('/intern/subscriptions/sync', { originalTransactionId }, { token });
+}
+
+/** Mirrors the backend's PurchaseConfirmationOutcome. ENTITLED means the transaction verified
+ *  and is unambiguously this account's own — check `entitlement.active` for whether access is
+ *  actually currently granted (see ApplePurchaseConfirmationService's own doc for why those are
+ *  distinct: e.g. replaying your own already-revoked transaction is still ENTITLED, just not
+ *  active). OWNERSHIP_CONFLICT means this transaction could not be safely attributed to the
+ *  calling account at all (wrong/missing appAccountToken, or already claimed by another
+ *  account) — never retried automatically. */
+export type PurchaseConfirmationOutcome = 'ENTITLED' | 'OWNERSHIP_CONFLICT';
+
+export type ApplePurchaseConfirmationResponse = {
+  outcome: PurchaseConfirmationOutcome;
+  entitlement: EntitlementContext | null;
+  message: string | null;
+};
+
+/** Called immediately after expo-iap resolves a StoreKit 2 purchase/restore — see
+ *  ApplePurchaseConfirmationService on the backend. signedTransactionInfo is the purchase's own
+ *  `purchaseToken` field (expo-iap's unified name for the iOS JWS). */
+export function confirmApplePurchase(
+  token: string,
+  signedTransactionInfo: string,
+): Promise<ApplePurchaseConfirmationResponse> {
+  return apiPost<ApplePurchaseConfirmationResponse>(
+    '/intern/subscriptions/confirm-purchase',
+    { signedTransactionInfo },
+    { token },
+  );
 }
 
 // ===== PATH Plus: PATH Connect (student side) =====

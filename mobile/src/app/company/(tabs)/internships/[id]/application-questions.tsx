@@ -45,8 +45,81 @@ import { describeOnboardingError } from '@/lib/onboarding';
 const LOCKED_MESSAGE =
   'Application questions are locked because this internship has already received an application.';
 
+const MIN_OPTIONS = 2;
+const MAX_OPTIONS = 10;
+
 function isLockConflict(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409;
+}
+
+/** Validates a MULTIPLE_CHOICE option draft list client-side (trims, drops blanks, checks
+ *  count) before ever reaching the backend — mirrors company-web's validatedOptionsOrError. */
+function validatedOptionsOrError(
+  type: ApplicationQuestionType,
+  options: string[],
+): { options?: string[]; error?: string } {
+  if (type !== 'MULTIPLE_CHOICE') {
+    return { options: [] };
+  }
+  const trimmed = options.map((option) => option.trim()).filter((option) => option.length > 0);
+  if (trimmed.length < MIN_OPTIONS || trimmed.length > MAX_OPTIONS) {
+    return { error: `Provide between ${MIN_OPTIONS} and ${MAX_OPTIONS} non-blank options.` };
+  }
+  return { options: trimmed };
+}
+
+/** Free-text option list editor for a MULTIPLE_CHOICE question — shared by QuestionCard's edit
+ *  mode and the "Add a question" form below. */
+function OptionsEditor({ options, onChange }: { options: string[]; onChange: (options: string[]) => void }) {
+  const updateOption = (index: number, value: string) => {
+    onChange(options.map((option, i) => (i === index ? value : option)));
+  };
+
+  const removeOption = (index: number) => {
+    onChange(options.filter((_, i) => i !== index));
+  };
+
+  const addOption = () => {
+    if (options.length >= MAX_OPTIONS) {
+      return;
+    }
+    onChange([...options, '']);
+  };
+
+  return (
+    <View style={styles.optionsEditor}>
+      <Text style={styles.optionsLabel}>Answer options</Text>
+      {options.map((option, index) => (
+        <View key={index} style={styles.optionRow}>
+          <PathoraInput
+            label=""
+            value={option}
+            onChangeText={(value) => updateOption(index, value.slice(0, 200))}
+            placeholder={`Option ${index + 1}`}
+            style={styles.optionInput}
+          />
+          <Pressable
+            onPress={() => removeOption(index)}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove option ${index + 1}`}
+            hitSlop={8}
+            style={styles.optionRemoveButton}>
+            <Text style={styles.cardActionTextDestructive}>Remove</Text>
+          </Pressable>
+        </View>
+      ))}
+      <PathoraButton
+        label="Add option"
+        variant="secondary"
+        onPress={addOption}
+        disabled={options.length >= MAX_OPTIONS}
+        style={styles.addOptionButton}
+      />
+      <Text style={styles.optionsHint}>
+        Provide between {MIN_OPTIONS} and {MAX_OPTIONS} options. Students pick exactly one.
+      </Text>
+    </View>
+  );
 }
 
 /** The generic 409 copy from friendlyMessageForStatus is auth-specific and wrong here — show
@@ -91,6 +164,7 @@ function QuestionCard({
   const [type, setType] = useState<ApplicationQuestionType>(question.questionType);
   const [required, setRequired] = useState(question.required);
   const [order, setOrder] = useState(String(question.displayOrder));
+  const [options, setOptions] = useState<string[]>(question.options.map((option) => option.optionText));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,8 +175,16 @@ function QuestionCard({
     setType(question.questionType);
     setRequired(question.required);
     setOrder(String(question.displayOrder));
+    setOptions(question.options.map((option) => option.optionText));
     setError(null);
     setIsEditing(true);
+  };
+
+  const handleTypeChange = (nextType: ApplicationQuestionType) => {
+    setType(nextType);
+    if (nextType === 'MULTIPLE_CHOICE' && options.length === 0) {
+      setOptions(['', '']);
+    }
   };
 
   const handleCancel = () => {
@@ -119,6 +201,11 @@ function QuestionCard({
       setError('Order must be zero or greater.');
       return;
     }
+    const { options: validatedOptions, error: optionsError } = validatedOptionsOrError(type, options);
+    if (optionsError) {
+      setError(optionsError);
+      return;
+    }
 
     setError(null);
     setIsSaving(true);
@@ -127,6 +214,7 @@ function QuestionCard({
       questionType: type,
       required,
       displayOrder: parsedOrder,
+      options: validatedOptions,
     });
     setIsSaving(false);
 
@@ -152,8 +240,9 @@ function QuestionCard({
             label="Answer type"
             options={APPLICATION_QUESTION_TYPE_OPTIONS}
             value={type}
-            onChange={(value) => setType(value as ApplicationQuestionType)}
+            onChange={(value) => handleTypeChange(value as ApplicationQuestionType)}
           />
+          {type === 'MULTIPLE_CHOICE' ? <OptionsEditor options={options} onChange={setOptions} /> : null}
           <RequiredToggleRow checked={required} onToggle={() => setRequired((current) => !current)} />
           <PathoraInput
             label="Order"
@@ -188,6 +277,16 @@ function QuestionCard({
   return (
     <View style={styles.card}>
       <Text style={styles.questionText}>{question.questionText}</Text>
+
+      {question.questionType === 'MULTIPLE_CHOICE' && question.options.length > 0 ? (
+        <View style={styles.optionsPreviewRow}>
+          {question.options.map((option) => (
+            <View key={option.id} style={styles.optionsPreviewChip}>
+              <Text style={styles.optionsPreviewText}>{option.optionText}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       <View style={styles.badgeRow}>
         <View style={styles.typeBadge}>
@@ -241,8 +340,16 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
   const [newQuestionType, setNewQuestionType] = useState<ApplicationQuestionType>('SHORT_TEXT');
   const [newRequired, setNewRequired] = useState(false);
   const [newDisplayOrder, setNewDisplayOrder] = useState('0');
+  const [newOptions, setNewOptions] = useState<string[]>([]);
   const [isAddingQuestion, setIsAddingQuestion] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+
+  const handleNewQuestionTypeChange = (nextType: ApplicationQuestionType) => {
+    setNewQuestionType(nextType);
+    if (nextType === 'MULTIPLE_CHOICE' && newOptions.length === 0) {
+      setNewOptions(['', '']);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!token) {
@@ -274,6 +381,7 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
     setNewQuestionType('SHORT_TEXT');
     setNewRequired(false);
     setNewDisplayOrder(String(nextQuestionDisplayOrder(currentQuestions)));
+    setNewOptions([]);
   };
 
   const handleAddQuestion = async () => {
@@ -286,6 +394,11 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
       setAddError('Order must be zero or greater.');
       return;
     }
+    const { options: validatedOptions, error: optionsError } = validatedOptionsOrError(newQuestionType, newOptions);
+    if (optionsError) {
+      setAddError(optionsError);
+      return;
+    }
 
     setAddError(null);
     setIsAddingQuestion(true);
@@ -296,6 +409,7 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
         questionType: newQuestionType,
         required: newRequired,
         displayOrder: parsedOrder,
+        options: validatedOptions,
       });
       setQuestions((current) => {
         const next = [...(current ?? []), created];
@@ -442,8 +556,12 @@ function ApplicationQuestionsScreen({ internshipId }: { internshipId: string }) 
                     label="Answer type"
                     options={APPLICATION_QUESTION_TYPE_OPTIONS}
                     value={newQuestionType}
-                    onChange={(value) => setNewQuestionType(value as ApplicationQuestionType)}
+                    onChange={(value) => handleNewQuestionTypeChange(value as ApplicationQuestionType)}
                   />
+
+                  {newQuestionType === 'MULTIPLE_CHOICE' ? (
+                    <OptionsEditor options={newOptions} onChange={setNewOptions} />
+                  ) : null}
 
                   <RequiredToggleRow checked={newRequired} onToggle={() => setNewRequired((current) => !current)} />
 
@@ -646,6 +764,52 @@ const styles = StyleSheet.create({
     fontFamily: PathoraFonts.en.semiBold,
     fontSize: 13.5,
     color: PathoraColors.ink900,
+  },
+  optionsEditor: {
+    gap: PathoraSpacing[8],
+  },
+  optionsLabel: {
+    fontFamily: PathoraFonts.en.semiBold,
+    fontSize: 13.5,
+    color: PathoraColors.ink900,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: PathoraSpacing[8],
+  },
+  optionInput: {
+    flex: 1,
+  },
+  optionRemoveButton: {
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  addOptionButton: {
+    alignSelf: 'flex-start',
+  },
+  optionsHint: {
+    fontFamily: PathoraFonts.en.regular,
+    fontSize: 12,
+    color: PathoraColors.textTertiary,
+  },
+  optionsPreviewRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  optionsPreviewChip: {
+    borderRadius: PathoraRadius[999],
+    backgroundColor: PathoraColors.paper,
+    borderWidth: 1,
+    borderColor: PathoraColors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  optionsPreviewText: {
+    fontFamily: PathoraFonts.en.medium,
+    fontSize: 11.5,
+    color: PathoraColors.textSecondary,
   },
   addFormSpacing: { marginBottom: PathoraSpacing[24] },
   addButton: {

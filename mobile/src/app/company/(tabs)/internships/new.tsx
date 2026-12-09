@@ -56,6 +56,8 @@ function NewInternshipScreen() {
   const [isPickerVisible, setIsPickerVisible] = useState(false);
 
   const [targetMajors, setTargetMajors] = useState<string[]>([]);
+  const [allowedUniversities, setAllowedUniversities] = useState<string[]>([]);
+  const [allowedMajors, setAllowedMajors] = useState<string[]>([]);
   const [minimumAcademicYear, setMinimumAcademicYear] = useState('NONE');
 
   const [applicationMethod, setApplicationMethod] = useState<ApplicationMethod | null>(null);
@@ -174,6 +176,8 @@ function NewInternshipScreen() {
         ...(durationMonths ? { durationMonths: Number(durationMonths) } : {}),
         skillIds: selectedSkillIds,
         targetMajors,
+        allowedUniversities,
+        allowedMajors,
         minimumAcademicYear: optionValueToMinimumAcademicYear(minimumAcademicYear),
         applicationMethod,
         ...(applicationMethod === 'EXTERNAL' ? { externalApplicationUrl: trimmedUrl } : {}),
@@ -389,6 +393,20 @@ function NewInternshipScreen() {
                 </Text>
               </View>
 
+              <MajorTagInput
+                label="Allowed universities (optional)"
+                majors={allowedUniversities}
+                onChange={setAllowedUniversities}
+                helperText="Leave empty to accept applicants from every university. When set, only students from these universities can apply — everyone else can still browse this internship."
+              />
+
+              <MajorTagInput
+                label="Allowed majors (optional)"
+                majors={allowedMajors}
+                onChange={setAllowedMajors}
+                helperText="Leave empty to accept applicants from every major. If both allowed universities and allowed majors are set, a student must match both to be eligible to apply."
+              />
+
             </PathoraFormSection>
         ) : (
           <>
@@ -416,6 +434,8 @@ function NewInternshipScreen() {
             <InternshipReviewRow label="Required skills" value={selectedSkills.map((skill) => skill.name).join(', ')} />
             <InternshipReviewRow label="Target majors" value={targetMajors.join(', ') || 'No preference'} />
             <InternshipReviewRow label="Minimum academic year" value={MINIMUM_ACADEMIC_YEAR_OPTIONS.find((option) => option.value === minimumAcademicYear)?.label ?? 'No restriction'} />
+            <InternshipReviewRow label="Allowed universities" value={allowedUniversities.join(', ') || 'Open to everyone'} />
+            <InternshipReviewRow label="Allowed majors" value={allowedMajors.join(', ') || 'Open to everyone'} />
             <InternshipReviewRow label="Application method" value={applicationMethod === 'INTERNAL' ? 'Apply through Pathora' : applicationMethod === 'EXTERNAL' ? 'Apply on company website' : 'Not selected'} />
             {applicationMethod === 'EXTERNAL' ? <InternshipReviewRow label="Application website" value={externalUrl.trim()} /> : null}
           </PathoraFormSection>

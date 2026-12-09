@@ -1,4 +1,10 @@
-import type { ApplicationMethod, ApplicationQuestionType, InternshipWorkMode } from '@/lib/api';
+import type {
+  ApplicationMethod,
+  ApplicationQuestion,
+  ApplicationQuestionType,
+  InternshipApplicationAnswerSubmission,
+  InternshipWorkMode,
+} from '@/lib/api';
 
 export const WORK_MODE_OPTIONS: { label: string; value: InternshipWorkMode }[] = [
   { label: 'On-site', value: 'ONSITE' },
@@ -94,12 +100,14 @@ export const APPLICATION_METHOD_LABELS: Record<ApplicationMethod, string> = {
 export const APPLICATION_QUESTION_TYPE_OPTIONS: { label: string; value: ApplicationQuestionType }[] = [
   { label: 'Short answer', value: 'SHORT_TEXT' },
   { label: 'Long answer', value: 'LONG_TEXT' },
+  { label: 'Multiple choice', value: 'MULTIPLE_CHOICE' },
 ];
 
 /** Short, user-facing label — never show the raw ApplicationQuestionType enum value. */
 export const APPLICATION_QUESTION_TYPE_LABELS: Record<ApplicationQuestionType, string> = {
   SHORT_TEXT: 'Short answer',
   LONG_TEXT: 'Long answer',
+  MULTIPLE_CHOICE: 'Multiple choice',
 };
 
 /**
@@ -127,4 +135,42 @@ export function nextQuestionDisplayOrder(questions: { displayOrder: number }[]):
     return 0;
   }
   return Math.max(...questions.map((question) => question.displayOrder)) + 1;
+}
+
+/**
+ * The applicant's in-progress answer draft is a single `Record<questionId, string>` — free
+ * text for SHORT_TEXT/LONG_TEXT, the selected option's id for MULTIPLE_CHOICE. Pulled out as a
+ * pure function (shared by the apply wizard's "Continue" validation and submission) so it's
+ * unit-testable without rendering the wizard itself.
+ */
+export function findMissingRequiredQuestion(
+  questions: ApplicationQuestion[],
+  answers: Record<string, string>,
+): ApplicationQuestion | undefined {
+  return questions.find((question) => question.required && !answers[question.id]?.trim());
+}
+
+/**
+ * Converts the same answer-draft record into the wire payload submitted to the backend:
+ * SHORT_TEXT/LONG_TEXT become `{ questionId, answer }`, MULTIPLE_CHOICE becomes
+ * `{ questionId, optionId }`. An optional, unanswered question (blank text, or no option
+ * selected) is omitted entirely rather than sent as an empty string/id.
+ */
+export function buildApplicationAnswersPayload(
+  questions: ApplicationQuestion[],
+  answers: Record<string, string>,
+): InternshipApplicationAnswerSubmission[] {
+  const result: InternshipApplicationAnswerSubmission[] = [];
+  for (const question of questions) {
+    const trimmed = answers[question.id]?.trim() ?? '';
+    if (trimmed.length === 0) {
+      continue;
+    }
+    if (question.questionType === 'MULTIPLE_CHOICE') {
+      result.push({ questionId: question.id, optionId: trimmed });
+    } else {
+      result.push({ questionId: question.id, answer: trimmed });
+    }
+  }
+  return result;
 }

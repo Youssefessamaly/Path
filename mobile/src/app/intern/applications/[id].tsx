@@ -116,7 +116,7 @@ function ApplicationDetailsScreen({ applicationId }: { applicationId: string }) 
           <View style={styles.statusMessage}>
             <SymbolView name={{ ios: 'checkmark.message', android: 'rate_review', web: 'rate_review' }} size={20} tintColor={PathoraColors.teal600} />
             <Text style={styles.explanation}>
-              Free for every student. If this company interviews you and shares feedback, you'll find it here.
+              A PATH Plus feature. If this company interviews you and shares feedback, you'll find it here.
             </Text>
           </View>
           <PathoraButton

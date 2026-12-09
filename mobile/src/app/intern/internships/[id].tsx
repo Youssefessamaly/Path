@@ -145,6 +145,14 @@ function InternInternshipDetailsScreen({ internshipId }: { internshipId: string 
   const handleApplyPress = async (current: InternInternship) => {
     setApplyError(null);
 
+    // Backend-enforced (V48) — pre-empting it here avoids sending an ineligible student
+    // through the whole internal application wizard just to 403 at the end. EXTERNAL
+    // applications are unaffected: they never call submitApplication at all.
+    if (current.applicationMethod === 'INTERNAL' && !current.eligible) {
+      setApplyError(current.ineligibilityReason ?? 'You’re not eligible to apply to this internship.');
+      return;
+    }
+
     // External applications must never enter Path's internal wizard.
     // Keep the backend-provided, validated http(s) URL as the only destination.
     if (current.applicationMethod === 'EXTERNAL') {
@@ -207,6 +215,9 @@ function InternInternshipDetailsScreen({ internshipId }: { internshipId: string 
   const matchedSkillIds = new Set(internship.matchedSkills.map((skill) => skill.id));
   const matchPercent = Math.min(100, Math.max(0, Number.isFinite(internship.relevancePercentage) ? internship.relevancePercentage : 0));
   const isExternal = internship.applicationMethod === 'EXTERNAL';
+  // EXTERNAL applications aren't gated by this — they never go through Path's own
+  // submission endpoint, so university/major restrictions never apply to them.
+  const isBlockedByEligibility = !isExternal && !internship.eligible;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -370,6 +381,46 @@ function InternInternshipDetailsScreen({ internshipId }: { internshipId: string 
           </View>
         ) : null}
 
+        {internship.allowedUniversities.length > 0 || internship.allowedMajors.length > 0 ? (
+          <View style={styles.contentSection}>
+            <SectionTitle eyebrow="ELIGIBILITY REQUIREMENTS" title="Who can apply" />
+            <SectionCard>
+              {internship.allowedUniversities.length > 0 ? (
+                <View style={styles.eligibilityGroup}>
+                  <Text style={styles.eligibilityGroupLabel}>Open to these universities</Text>
+                  <View style={styles.skillsWrap}>
+                    {internship.allowedUniversities.map((university) => (
+                      <View key={university} style={styles.majorChip}>
+                        <Icon name={{ ios: 'building.columns', android: 'account_balance', web: 'account_balance' }} size={15} color={PathoraColors.teal700} />
+                        <Text style={styles.majorText}>{university}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {internship.allowedMajors.length > 0 ? (
+                <View style={styles.eligibilityGroup}>
+                  <Text style={styles.eligibilityGroupLabel}>Open to these majors</Text>
+                  <View style={styles.skillsWrap}>
+                    {internship.allowedMajors.map((major) => (
+                      <View key={major} style={styles.majorChip}>
+                        <Icon name={{ ios: 'graduationcap', android: 'school', web: 'school' }} size={15} color={PathoraColors.teal700} />
+                        <Text style={styles.majorText}>{major}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {!internship.eligible && internship.ineligibilityReason ? (
+                <View style={styles.ineligibilityNotice}>
+                  <Icon name={{ ios: 'exclamationmark.circle.fill', android: 'info', web: 'info' }} size={16} color="#B3521E" />
+                  <Text style={styles.ineligibilityNoticeText}>{internship.ineligibilityReason}</Text>
+                </View>
+              ) : null}
+            </SectionCard>
+          </View>
+        ) : null}
+
         <View style={styles.applicationSection}>
           <View style={styles.applicationTop}>
             <View style={styles.applicationIcon}>
@@ -378,31 +429,47 @@ function InternInternshipDetailsScreen({ internshipId }: { internshipId: string 
             <View style={styles.applicationTextWrap}>
               <Text style={styles.applicationTitle}>Interested in this role?</Text>
               <Text style={styles.applicationSubtitle}>
-                {isExternal ? 'Continue to the company website to apply.' : 'Apply securely using your Path profile.'}
+                {isExternal
+                  ? 'Continue to the company website to apply.'
+                  : isBlockedByEligibility
+                    ? (internship.ineligibilityReason ?? 'You’re not eligible to apply to this internship.')
+                    : 'Apply securely using your Path profile.'}
               </Text>
             </View>
           </View>
           {applyError ? <PathoraInlineNotice message={applyError} /> : null}
           <Pressable
-            disabled={isOpeningExternalUrl}
+            disabled={isOpeningExternalUrl || isBlockedByEligibility}
             accessibilityRole="button"
             accessibilityLabel={isExternal ? 'Apply on company website' : 'Apply through Path'}
-            accessibilityState={{ disabled: isOpeningExternalUrl }}
+            accessibilityState={{ disabled: isOpeningExternalUrl || isBlockedByEligibility }}
             onPress={() => void handleApplyPress(internship)}
-            style={({ pressed }) => [styles.applyPressable, pressed && !isOpeningExternalUrl && styles.applyPressed, isOpeningExternalUrl && styles.disabled]}>
-            <LinearGradient colors={['#178273', '#116259', '#0D4A43']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.applyGradient}>
+            style={({ pressed }) => [
+              styles.applyPressable,
+              pressed && !isOpeningExternalUrl && !isBlockedByEligibility && styles.applyPressed,
+              (isOpeningExternalUrl || isBlockedByEligibility) && styles.disabled,
+            ]}>
+            <LinearGradient
+              colors={isBlockedByEligibility ? ['#9AA5A2', '#828D8A', '#6E7875'] : ['#178273', '#116259', '#0D4A43']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.applyGradient}>
               {isOpeningExternalUrl ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <>
-                  <Text style={styles.applyLabel}>{isExternal ? 'Apply on company website' : 'Apply through Path'}</Text>
-                  <Icon
-                    name={isExternal
-                      ? { ios: 'arrow.up.right', android: 'north_east', web: 'north_east' }
-                      : { ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
-                    color="#FFFFFF"
-                    size={20}
-                  />
+                  <Text style={styles.applyLabel}>
+                    {isExternal ? 'Apply on company website' : isBlockedByEligibility ? 'Not eligible to apply' : 'Apply through Path'}
+                  </Text>
+                  {!isBlockedByEligibility ? (
+                    <Icon
+                      name={isExternal
+                        ? { ios: 'arrow.up.right', android: 'north_east', web: 'north_east' }
+                        : { ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
+                      color="#FFFFFF"
+                      size={20}
+                    />
+                  ) : null}
                 </>
               )}
             </LinearGradient>
@@ -486,6 +553,10 @@ const styles = StyleSheet.create({
   skillLegendText: { color: PathoraColors.textSecondary, fontFamily: PathoraFonts.en.medium, fontSize: 11 },
   majorChip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#EFF5F2', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 10, maxWidth: '100%' },
   majorText: { color: PathoraColors.teal700, fontFamily: PathoraFonts.en.semiBold, fontSize: 11.5, flexShrink: 1 },
+  eligibilityGroup: { gap: 8, marginBottom: 4 },
+  eligibilityGroupLabel: { fontFamily: PathoraFonts.en.semiBold, fontSize: 11.5, color: PathoraColors.textSecondary },
+  ineligibilityNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: 11, borderRadius: 12, backgroundColor: '#FDF1E8', borderWidth: 1, borderColor: '#F4DCC3' },
+  ineligibilityNoticeText: { flex: 1, color: '#8A3F13', fontFamily: PathoraFonts.en.medium, fontSize: 12, lineHeight: 17 },
   emptySectionText: { color: PathoraColors.textSecondary, fontFamily: PathoraFonts.en.regular, fontSize: 12.5 },
   applicationSection: { padding: 18, borderRadius: 19, borderWidth: 1, borderColor: PathoraColors.border, backgroundColor: '#FFFFFF', gap: 16 },
   applicationTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },

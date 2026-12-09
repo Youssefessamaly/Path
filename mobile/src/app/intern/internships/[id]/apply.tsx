@@ -17,6 +17,7 @@ import { PathoraDetailHeader } from '@/components/pathora-detail-header';
 import { PathoraFormSection } from '@/components/pathora-form-section';
 import { PathoraInlineNotice } from '@/components/pathora-inline-notice';
 import { OnboardingGuard } from '@/components/onboarding/onboarding-guard';
+import { OnboardingOptionGroup } from '@/components/onboarding/onboarding-option-group';
 import { OnboardingStepHeader } from '@/components/onboarding/onboarding-step-header';
 import { PathoraButton } from '@/components/pathora-button';
 import { PathoraCheckbox } from '@/components/pathora-checkbox';
@@ -33,9 +34,13 @@ import {
   type ApplicationQuestion,
   type InternInternship,
   type InternProfile,
-  type InternshipApplicationAnswerSubmission,
 } from '@/lib/api';
-import { isValidExternalApplicationUrl, isValidLinkedinUrl } from '@/lib/internship-options';
+import {
+  buildApplicationAnswersPayload,
+  findMissingRequiredQuestion,
+  isValidExternalApplicationUrl,
+  isValidLinkedinUrl,
+} from '@/lib/internship-options';
 import { describeOnboardingError } from '@/lib/onboarding';
 
 const MAX_SHORT_TEXT_LENGTH = 500;
@@ -128,6 +133,15 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
           return;
         }
 
+        if (!loadedInternship.eligible) {
+          // Defensive — the detail screen already blocks navigating here when ineligible
+          // (V48 university/major restrictions) and shows the specific reason; if this route
+          // is ever reached directly anyway, send the student back there rather than letting
+          // them fill out the whole wizard only to 403 on submit.
+          router.replace({ pathname: '/intern/internships/[id]', params: { id: internshipId } });
+          return;
+        }
+
         const [loadedProfile, loadedQuestions] = await Promise.all([
           getInternProfileOrNull(token),
           getInternApplicationQuestions(token, internshipId),
@@ -190,9 +204,7 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
     setStep(2);
   };
 
-  const missingRequiredQuestion = questions.find(
-    (question) => question.required && !(answers[question.id]?.trim()),
-  );
+  const missingRequiredQuestion = findMissingRequiredQuestion(questions, answers);
 
   const handleContinueStep2 = () => {
     if (missingRequiredQuestion) {
@@ -201,19 +213,6 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
     }
     setStep2Error(null);
     setStep(3);
-  };
-
-  const buildAnswersPayload = (): InternshipApplicationAnswerSubmission[] => {
-    const result: InternshipApplicationAnswerSubmission[] = [];
-    for (const question of questions) {
-      const trimmed = answers[question.id]?.trim() ?? '';
-      if (trimmed.length === 0) {
-        // Optional + blank is omitted entirely rather than sent as an empty string.
-        continue;
-      }
-      result.push({ questionId: question.id, answer: trimmed });
-    }
-    return result;
   };
 
   const handleSubmit = async () => {
@@ -233,7 +232,7 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
         ...(trimmedCoverLetter ? { coverLetter: trimmedCoverLetter } : {}),
         ...(trimmedLinkedin ? { linkedinUrl: trimmedLinkedin } : {}),
         ...(trimmedPortfolio ? { portfolioUrl: trimmedPortfolio } : {}),
-        answers: buildAnswersPayload(),
+        answers: buildApplicationAnswersPayload(questions, answers),
         aiAnalysisConsent,
       });
 
@@ -419,6 +418,28 @@ function ApplyScreen({ internshipId }: { internshipId: string }) {
                 <PathoraFormSection index={2} title="Questions from the company" description="Answer in your own words. Required questions must be completed." style={styles.formStepCard}>
                   <View style={styles.fields}>
                     {questions.map((question) => {
+                      if (question.questionType === 'MULTIPLE_CHOICE') {
+                        return (
+                          <View key={question.id}>
+                            <View style={styles.questionHeaderRow}>
+                              <Text style={styles.questionText}>{question.questionText}</Text>
+                              <RequiredBadge required={question.required} />
+                            </View>
+                            <OnboardingOptionGroup
+                              label=""
+                              options={question.options.map((option) => ({
+                                label: option.optionText,
+                                value: option.id,
+                              }))}
+                              value={answers[question.id] ?? ''}
+                              onChange={(value) =>
+                                setAnswers((current) => ({ ...current, [question.id]: value }))
+                              }
+                            />
+                          </View>
+                        );
+                      }
+
                       const maxLength =
                         question.questionType === 'SHORT_TEXT' ? MAX_SHORT_TEXT_LENGTH : MAX_LONG_TEXT_LENGTH;
                       const isLong = question.questionType === 'LONG_TEXT';
