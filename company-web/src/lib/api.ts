@@ -288,6 +288,8 @@ export type CompanyInternship = {
   status: InternshipStatus
   skills: InternshipSkill[]
   targetMajors: string[]
+  allowedUniversities: string[]
+  allowedMajors: string[]
   minimumAcademicYear: number | null
   applicationMethod: ApplicationMethod
   externalApplicationUrl: string | null
@@ -314,6 +316,14 @@ export function getSkillCatalog(): Promise<InternshipSkill[]> {
   return request<InternshipSkill[]>('GET', '/intern/skills')
 }
 
+/** Resolves a typed skill name against the catalog (including aliases) or creates it as a new,
+ *  explicitly non-standard skill — same shared POST /intern/skills endpoint and role access as
+ *  mobile's createCustomSkill (see InternProfileService#resolveOrCreateSkill). Never creates a
+ *  true duplicate of an existing catalog entry. */
+export function createCustomSkill(name: string): Promise<InternshipSkill> {
+  return request<InternshipSkill>('POST', '/intern/skills', { name })
+}
+
 export type CompanyInternshipCreatePayload = {
   title: string
   description: string
@@ -324,6 +334,10 @@ export type CompanyInternshipCreatePayload = {
   durationMonths?: number
   skillIds: string[]
   targetMajors?: string[]
+  /** Optional eligibility restrictions (V48) — empty/omitted means open to every university
+   *  and major. Not a PATH Plus feature; applies equally to free and Plus students. */
+  allowedUniversities?: string[]
+  allowedMajors?: string[]
   minimumAcademicYear?: number | null
   applicationMethod: ApplicationMethod
   /** Required (and only meaningful) when applicationMethod is EXTERNAL; omit for INTERNAL. */
@@ -355,6 +369,8 @@ export type CompanyInternshipUpdatePayload = Partial<{
   durationMonths: number
   skillIds: string[]
   targetMajors: string[]
+  allowedUniversities: string[]
+  allowedMajors: string[]
   applicationMethod: ApplicationMethod
   externalApplicationUrl: string
 }> & {
@@ -375,9 +391,17 @@ export function closeCompanyInternship(internshipId: string): Promise<CompanyInt
 
 // ===== Custom application questions (INTERNAL internships only) =====
 
-export type ApplicationQuestionType = 'SHORT_TEXT' | 'LONG_TEXT'
+export type ApplicationQuestionType = 'SHORT_TEXT' | 'LONG_TEXT' | 'MULTIPLE_CHOICE'
 
-/** Mirrors the backend's InternshipApplicationQuestionResponse. */
+/** Mirrors the backend's InternshipApplicationQuestionOptionResponse. */
+export type ApplicationQuestionOption = {
+  id: string
+  optionText: string
+  displayOrder: number
+}
+
+/** Mirrors the backend's InternshipApplicationQuestionResponse. `options` is always empty for
+ *  SHORT_TEXT/LONG_TEXT and has 2-10 entries, in order, for MULTIPLE_CHOICE. */
 export type ApplicationQuestion = {
   id: string
   internshipId: string
@@ -385,6 +409,7 @@ export type ApplicationQuestion = {
   questionType: ApplicationQuestionType
   required: boolean
   displayOrder: number
+  options: ApplicationQuestionOption[]
   createdAt: string
   updatedAt: string
 }
@@ -394,6 +419,9 @@ export type ApplicationQuestionCreatePayload = {
   questionType: ApplicationQuestionType
   required: boolean
   displayOrder: number
+  /** Required (2-10 non-blank entries) when questionType is MULTIPLE_CHOICE; omit/leave empty
+   *  otherwise. */
+  options?: string[]
 }
 
 /** Partial update — an omitted field is left unchanged. */

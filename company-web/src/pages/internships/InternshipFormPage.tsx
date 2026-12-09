@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ErrorView, LoadingView } from '../../components/StateViews'
 import {
   createCompanyInternship,
+  createCustomSkill,
   getCompanyInternship,
   getSkillCatalog,
   updateCompanyInternship,
@@ -31,6 +32,8 @@ const MINIMUM_ACADEMIC_YEAR_OPTIONS: { label: string; value: string }[] = [
 ]
 
 const MAX_TARGET_MAJORS = 10
+const MAX_ALLOWED_UNIVERSITIES = 20
+const MAX_ALLOWED_MAJORS = 10
 
 /** Same basic http(s) shape check mobile uses (isValidExternalApplicationUrl in
  *  lib/internship-options.ts) — the backend remains the authoritative validator. */
@@ -75,8 +78,15 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const [startDate, setStartDate] = useState('')
   const [durationMonths, setDurationMonths] = useState('')
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([])
+  const [customSkillDraft, setCustomSkillDraft] = useState('')
+  const [isAddingCustomSkill, setIsAddingCustomSkill] = useState(false)
+  const [customSkillError, setCustomSkillError] = useState<string | null>(null)
   const [targetMajors, setTargetMajors] = useState<string[]>([])
   const [majorDraft, setMajorDraft] = useState('')
+  const [allowedUniversities, setAllowedUniversities] = useState<string[]>([])
+  const [universityDraft, setUniversityDraft] = useState('')
+  const [allowedMajors, setAllowedMajors] = useState<string[]>([])
+  const [allowedMajorDraft, setAllowedMajorDraft] = useState('')
   const [minimumAcademicYear, setMinimumAcademicYear] = useState('NONE')
   const [applicationMethod, setApplicationMethod] = useState<ApplicationMethod | ''>('')
   const [externalUrl, setExternalUrl] = useState('')
@@ -110,6 +120,8 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
         setDurationMonths(internship.durationMonths ? String(internship.durationMonths) : '')
         setSelectedSkillIds(internship.skills.map((skill) => skill.id))
         setTargetMajors(internship.targetMajors)
+        setAllowedUniversities(internship.allowedUniversities)
+        setAllowedMajors(internship.allowedMajors)
         setMinimumAcademicYear(minimumAcademicYearToOptionValue(internship.minimumAcademicYear))
         setApplicationMethod(internship.applicationMethod)
         setExternalUrl(internship.externalApplicationUrl ?? '')
@@ -128,6 +140,25 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
     )
   }
 
+  const handleAddCustomSkill = async () => {
+    const trimmed = customSkillDraft.trim()
+    if (!trimmed || isAddingCustomSkill) {
+      return
+    }
+    setCustomSkillError(null)
+    setIsAddingCustomSkill(true)
+    try {
+      const skill = await createCustomSkill(trimmed)
+      setCatalog((current) => (current.some((existing) => existing.id === skill.id) ? current : [...current, skill]))
+      setSelectedSkillIds((current) => (current.includes(skill.id) ? current : [...current, skill.id]))
+      setCustomSkillDraft('')
+    } catch (err) {
+      setCustomSkillError(describeError(err, 'Unable to add this skill.'))
+    } finally {
+      setIsAddingCustomSkill(false)
+    }
+  }
+
   const addMajor = () => {
     const trimmed = majorDraft.trim()
     if (!trimmed || targetMajors.length >= MAX_TARGET_MAJORS) {
@@ -141,6 +172,36 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
 
   const removeMajor = (major: string) => {
     setTargetMajors((current) => current.filter((item) => item !== major))
+  }
+
+  const addAllowedUniversity = () => {
+    const trimmed = universityDraft.trim()
+    if (!trimmed || allowedUniversities.length >= MAX_ALLOWED_UNIVERSITIES) {
+      return
+    }
+    if (!allowedUniversities.some((university) => university.toLowerCase() === trimmed.toLowerCase())) {
+      setAllowedUniversities((current) => [...current, trimmed])
+    }
+    setUniversityDraft('')
+  }
+
+  const removeAllowedUniversity = (university: string) => {
+    setAllowedUniversities((current) => current.filter((item) => item !== university))
+  }
+
+  const addAllowedMajor = () => {
+    const trimmed = allowedMajorDraft.trim()
+    if (!trimmed || allowedMajors.length >= MAX_ALLOWED_MAJORS) {
+      return
+    }
+    if (!allowedMajors.some((major) => major.toLowerCase() === trimmed.toLowerCase())) {
+      setAllowedMajors((current) => [...current, trimmed])
+    }
+    setAllowedMajorDraft('')
+  }
+
+  const removeAllowedMajor = (major: string) => {
+    setAllowedMajors((current) => current.filter((item) => item !== major))
   }
 
   const handleApplicationMethodChange = (method: ApplicationMethod) => {
@@ -182,6 +243,8 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
           ...(durationMonths ? { durationMonths: Number(durationMonths) } : {}),
           skillIds: selectedSkillIds,
           targetMajors,
+          allowedUniversities,
+          allowedMajors,
           ...(minimumAcademicYear !== 'NONE' ? { minimumAcademicYear: Number(minimumAcademicYear) } : {}),
           applicationMethod,
           ...(applicationMethod === 'EXTERNAL' ? { externalApplicationUrl: externalUrl.trim() } : {}),
@@ -204,6 +267,8 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
         ...(durationMonths ? { durationMonths: Number(durationMonths) } : {}),
         skillIds: selectedSkillIds,
         targetMajors,
+        allowedUniversities,
+        allowedMajors,
         // Always sent explicitly (never omitted) — selecting "No restriction" must clear a
         // previously-set value, and only an explicit JSON null does that (see api.ts).
         minimumAcademicYear: minimumAcademicYear === 'NONE' ? null : Number(minimumAcademicYear),
@@ -366,6 +431,36 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
               ))}
             </div>
             <span className="field-hint">Select at least one required skill.</span>
+
+            <div className="add-stage-form mt-2">
+              <input
+                value={customSkillDraft}
+                onChange={(event) => setCustomSkillDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void handleAddCustomSkill()
+                  }
+                }}
+                placeholder="Don't see it? e.g. Workday"
+                maxLength={100}
+                disabled={isAddingCustomSkill}
+                aria-label="Create custom skill"
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void handleAddCustomSkill()}
+                disabled={!customSkillDraft.trim() || isAddingCustomSkill}
+              >
+                {isAddingCustomSkill ? 'Adding…' : 'Create custom skill'}
+              </button>
+            </div>
+            {customSkillError && (
+              <span className="field-hint" style={{ color: 'var(--pathora-error)' }}>
+                {customSkillError}
+              </span>
+            )}
           </div>
 
           <div className="field">
@@ -435,6 +530,119 @@ export function InternshipFormPage({ mode }: { mode: 'create' | 'edit' }) {
               ))}
             </select>
             <span className="field-hint">Only students in this university year or above will be eligible.</span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="university-draft">Allowed universities (optional)</label>
+            <div className="add-stage-form">
+              <input
+                id="university-draft"
+                value={universityDraft}
+                onChange={(event) => setUniversityDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    addAllowedUniversity()
+                  }
+                }}
+                placeholder="e.g. Cairo University"
+                maxLength={200}
+                disabled={allowedUniversities.length >= MAX_ALLOWED_UNIVERSITIES}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={addAllowedUniversity}
+                disabled={!universityDraft.trim() || allowedUniversities.length >= MAX_ALLOWED_UNIVERSITIES}
+              >
+                Add
+              </button>
+            </div>
+            {allowedUniversities.length > 0 && (
+              <div className="row-meta mt-2">
+                {allowedUniversities.map((university) => (
+                  <span key={university} className="badge badge-neutral">
+                    {university}{' '}
+                    <button
+                      type="button"
+                      onClick={() => removeAllowedUniversity(university)}
+                      aria-label={`Remove ${university}`}
+                      style={{
+                        border: 'none',
+                        background: 'none',
+                        cursor: 'pointer',
+                        marginLeft: 4,
+                        color: 'inherit',
+                        fontWeight: 700,
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="field-hint">
+              Leave empty to accept applicants from every university. When set, only students from these
+              universities can apply — everyone else can still browse this internship but won't be able to submit
+              an application. Up to {MAX_ALLOWED_UNIVERSITIES}.
+            </span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="allowed-major-draft">Allowed majors (optional)</label>
+            <div className="add-stage-form">
+              <input
+                id="allowed-major-draft"
+                value={allowedMajorDraft}
+                onChange={(event) => setAllowedMajorDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    addAllowedMajor()
+                  }
+                }}
+                placeholder="e.g. Computer Science"
+                maxLength={150}
+                disabled={allowedMajors.length >= MAX_ALLOWED_MAJORS}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={addAllowedMajor}
+                disabled={!allowedMajorDraft.trim() || allowedMajors.length >= MAX_ALLOWED_MAJORS}
+              >
+                Add
+              </button>
+            </div>
+            {allowedMajors.length > 0 && (
+              <div className="row-meta mt-2">
+                {allowedMajors.map((major) => (
+                  <span key={major} className="badge badge-neutral">
+                    {major}{' '}
+                    <button
+                      type="button"
+                      onClick={() => removeAllowedMajor(major)}
+                      aria-label={`Remove ${major}`}
+                      style={{
+                        border: 'none',
+                        background: 'none',
+                        cursor: 'pointer',
+                        marginLeft: 4,
+                        color: 'inherit',
+                        fontWeight: 700,
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="field-hint">
+              Leave empty to accept applicants from every major. If both allowed universities and allowed majors
+              are set, a student must match both to be eligible to apply. Up to {MAX_ALLOWED_MAJORS}.
+            </span>
           </div>
         </div>
 

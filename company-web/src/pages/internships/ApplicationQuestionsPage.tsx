@@ -16,11 +16,83 @@ import {
 const QUESTION_TYPE_OPTIONS: { label: string; value: ApplicationQuestionType }[] = [
   { label: 'Short answer', value: 'SHORT_TEXT' },
   { label: 'Long answer', value: 'LONG_TEXT' },
+  { label: 'Multiple choice', value: 'MULTIPLE_CHOICE' },
 ]
 
 const QUESTION_TYPE_LABELS: Record<ApplicationQuestionType, string> = {
   SHORT_TEXT: 'Short answer',
   LONG_TEXT: 'Long answer',
+  MULTIPLE_CHOICE: 'Multiple choice',
+}
+
+const MIN_OPTIONS = 2
+const MAX_OPTIONS = 10
+
+/** Free-text option list editor for a MULTIPLE_CHOICE question — shared by both the "Add a
+ *  question" form and QuestionRow's edit mode. Options are plain ordered text, same add/remove
+ *  convention as the eligibility tag inputs elsewhere in this app. */
+function OptionsEditor({ options, onChange }: { options: string[]; onChange: (options: string[]) => void }) {
+  const updateOption = (index: number, value: string) => {
+    onChange(options.map((option, i) => (i === index ? value : option)))
+  }
+
+  const removeOption = (index: number) => {
+    onChange(options.filter((_, i) => i !== index))
+  }
+
+  const addOption = () => {
+    if (options.length >= MAX_OPTIONS) {
+      return
+    }
+    onChange([...options, ''])
+  }
+
+  return (
+    <div className="field">
+      <label>Answer options</label>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {options.map((option, index) => (
+          <div key={index} style={{ display: 'flex', gap: 8 }}>
+            <input
+              value={option}
+              onChange={(event) => updateOption(index, event.target.value.slice(0, 200))}
+              placeholder={`Option ${index + 1}`}
+              maxLength={200}
+              style={{ flex: 1 }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => removeOption(index)}
+              aria-label={`Remove option ${index + 1}`}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm mt-2"
+        onClick={addOption}
+        disabled={options.length >= MAX_OPTIONS}
+      >
+        Add option
+      </button>
+      <span className="field-hint">Provide between {MIN_OPTIONS} and {MAX_OPTIONS} options. Students pick exactly one.</span>
+    </div>
+  )
+}
+
+function validatedOptionsOrError(type: ApplicationQuestionType, options: string[]): { options?: string[]; error?: string } {
+  if (type !== 'MULTIPLE_CHOICE') {
+    return { options: [] }
+  }
+  const trimmed = options.map((option) => option.trim()).filter((option) => option.length > 0)
+  if (trimmed.length < MIN_OPTIONS || trimmed.length > MAX_OPTIONS) {
+    return { error: `Provide between ${MIN_OPTIONS} and ${MAX_OPTIONS} non-blank options.` }
+  }
+  return { options: trimmed }
 }
 
 const LOCKED_MESSAGE =
@@ -55,6 +127,7 @@ function QuestionRow({
     questionType: ApplicationQuestionType
     required: boolean
     displayOrder: number
+    options?: string[]
   }) => Promise<string | null>
   onDelete: (questionId: string) => void
 }) {
@@ -63,6 +136,7 @@ function QuestionRow({
   const [type, setType] = useState<ApplicationQuestionType>(question.questionType)
   const [required, setRequired] = useState(question.required)
   const [order, setOrder] = useState(String(question.displayOrder))
+  const [options, setOptions] = useState<string[]>(question.options.map((option) => option.optionText))
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,8 +145,16 @@ function QuestionRow({
     setType(question.questionType)
     setRequired(question.required)
     setOrder(String(question.displayOrder))
+    setOptions(question.options.map((option) => option.optionText))
     setError(null)
     setIsEditing(true)
+  }
+
+  const handleTypeChange = (nextType: ApplicationQuestionType) => {
+    setType(nextType)
+    if (nextType === 'MULTIPLE_CHOICE' && options.length === 0) {
+      setOptions(['', ''])
+    }
   }
 
   const handleSave = async () => {
@@ -82,6 +164,11 @@ function QuestionRow({
       setError('Enter a question and a display order of zero or greater.')
       return
     }
+    const { options: validatedOptions, error: optionsError } = validatedOptionsOrError(type, options)
+    if (optionsError) {
+      setError(optionsError)
+      return
+    }
     setError(null)
     setIsSaving(true)
     const failure = await onSave(question.id, {
@@ -89,6 +176,7 @@ function QuestionRow({
       questionType: type,
       required,
       displayOrder: parsedOrder,
+      options: validatedOptions,
     })
     setIsSaving(false)
     if (failure) {
@@ -116,7 +204,7 @@ function QuestionRow({
             <select
               id={`question-type-${question.id}`}
               value={type}
-              onChange={(event) => setType(event.target.value as ApplicationQuestionType)}
+              onChange={(event) => handleTypeChange(event.target.value as ApplicationQuestionType)}
             >
               {QUESTION_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -141,6 +229,7 @@ function QuestionRow({
             Required
           </label>
         </div>
+        {type === 'MULTIPLE_CHOICE' && <OptionsEditor options={options} onChange={setOptions} />}
         {error && (
           <div className="banner banner-error" role="alert">
             {error}
@@ -162,6 +251,15 @@ function QuestionRow({
     <div className="card row-item">
       <div className="row-main">
         <strong>{question.questionText}</strong>
+        {question.questionType === 'MULTIPLE_CHOICE' && question.options.length > 0 && (
+          <div className="row-meta mt-2">
+            {question.options.map((option) => (
+              <span key={option.id} className="badge badge-neutral">
+                {option.optionText}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <div className="row-meta">
         <span className="badge badge-neutral">{QUESTION_TYPE_LABELS[question.questionType]}</span>
@@ -200,7 +298,15 @@ export function ApplicationQuestionsPage() {
   const [newText, setNewText] = useState('')
   const [newType, setNewType] = useState<ApplicationQuestionType>('SHORT_TEXT')
   const [newRequired, setNewRequired] = useState(false)
+  const [newOptions, setNewOptions] = useState<string[]>([])
   const [isAdding, setIsAdding] = useState(false)
+
+  const handleNewTypeChange = (nextType: ApplicationQuestionType) => {
+    setNewType(nextType)
+    if (nextType === 'MULTIPLE_CHOICE' && newOptions.length === 0) {
+      setNewOptions(['', ''])
+    }
+  }
 
   const load = useCallback(() => {
     if (!internshipId) {
@@ -237,6 +343,11 @@ export function ApplicationQuestionsPage() {
     if (!trimmed || isAdding) {
       return
     }
+    const { options: validatedOptions, error: optionsError } = validatedOptionsOrError(newType, newOptions)
+    if (optionsError) {
+      setActionError(optionsError)
+      return
+    }
     setActionError(null)
     setIsAdding(true)
     try {
@@ -245,10 +356,12 @@ export function ApplicationQuestionsPage() {
         questionType: newType,
         required: newRequired,
         displayOrder: nextDisplayOrder(questions),
+        options: validatedOptions,
       })
       setNewText('')
       setNewType('SHORT_TEXT')
       setNewRequired(false)
+      setNewOptions([])
       load()
     } catch (err) {
       setActionError(describeQuestionError(err, 'Unable to add the question.'))
@@ -346,7 +459,7 @@ export function ApplicationQuestionsPage() {
                   <select
                     id="new-question-type"
                     value={newType}
-                    onChange={(event) => setNewType(event.target.value as ApplicationQuestionType)}
+                    onChange={(event) => handleNewTypeChange(event.target.value as ApplicationQuestionType)}
                   >
                     {QUESTION_TYPE_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -364,6 +477,7 @@ export function ApplicationQuestionsPage() {
                   Required
                 </label>
               </div>
+              {newType === 'MULTIPLE_CHOICE' && <OptionsEditor options={newOptions} onChange={setNewOptions} />}
               <div>
                 <button type="submit" className="btn btn-primary" disabled={!newText.trim() || isAdding}>
                   {isAdding ? 'Adding…' : 'Add question'}

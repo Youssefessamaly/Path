@@ -201,8 +201,8 @@ function SessionWorkspace({ session, isOwner }: { session: InterviewSession; isO
           </span>
         </div>
         <p className="text-secondary mt-2">
-          This is what the candidate will see once published — free for every student, regardless of PATH
-          Plus. Never includes the internal notes above.
+          This is what the candidate will see once published — visible only to PATH Plus subscribers.
+          Never includes the internal notes above.
         </p>
 
         <div className="field mt-4">
@@ -390,6 +390,17 @@ export function CandidateDetailPage() {
           <>
             <h3 style={{ fontSize: 14, marginTop: 16, marginBottom: 6 }}>Cover letter / interest</h3>
             <p>{candidate.coverLetter}</p>
+          </>
+        )}
+        {candidate.answers.length > 0 && (
+          <>
+            <h3 style={{ fontSize: 14, marginTop: 16, marginBottom: 6 }}>Application questions</h3>
+            {candidate.answers.map((answer) => (
+              <div key={answer.questionId} className="field mt-2">
+                <span className="cell-secondary">{answer.questionText}</span>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{answer.answerText}</p>
+              </div>
+            ))}
           </>
         )}
       </div>
