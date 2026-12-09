@@ -49,6 +49,16 @@ public record InternshipCreateRequest(
         @Max(value = 6, message = "Minimum academic year must be between 1 and 6")
         Integer minimumAcademicYear,
 
+        /** Optional eligibility gate (V48) — null/empty means open to every university. Not a
+         *  PATH Plus feature; applies equally to free and Plus students. */
+        @Size(max = 20, message = "At most 20 allowed universities are allowed")
+        List<String> allowedUniversities,
+
+        /** Optional eligibility gate (V48) — null/empty means open to every major. Deliberately
+         *  separate from targetMajors (feed-scoring only, never blocks an application). */
+        @Size(max = 10, message = "At most 10 allowed majors are allowed")
+        List<String> allowedMajors,
+
         @NotNull(message = "Application method is required")
         ApplicationMethod applicationMethod,
 

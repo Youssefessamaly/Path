@@ -107,6 +107,35 @@ public class Internship {
     @Column(name = "major_name", length = 150)
     private Set<String> targetMajors = new HashSet<>();
 
+    /**
+     * Optional eligibility gate (V48) — empty means open to every university; otherwise only
+     * an intern whose InternProfile.institutionName matches one of these (case-insensitive,
+     * whitespace-normalized) may submit an application. Unlike targetMajors, this DOES block
+     * applications — see InternshipEligibility. Applies equally to free and PATH Plus students.
+     */
+    @ElementCollection
+    @CollectionTable(
+            name = "internship_allowed_universities",
+            joinColumns = @JoinColumn(name = "internship_id")
+    )
+    @Column(name = "university_name", length = 200)
+    private Set<String> allowedUniversities = new HashSet<>();
+
+    /**
+     * Optional eligibility gate (V48) — empty means open to every major; otherwise only an
+     * intern whose InternProfile.major matches one of these (case-insensitive,
+     * whitespace-normalized) may submit an application. Deliberately separate from
+     * targetMajors (V9, feed-scoring only) rather than repurposing it, so existing
+     * feed-scoring behavior is untouched. See InternshipEligibility.
+     */
+    @ElementCollection
+    @CollectionTable(
+            name = "internship_allowed_majors",
+            joinColumns = @JoinColumn(name = "internship_id")
+    )
+    @Column(name = "major_name", length = 150)
+    private Set<String> allowedMajors = new HashSet<>();
+
     protected Internship() {
     }
 
@@ -253,5 +282,21 @@ public class Internship {
 
     public void setTargetMajors(Set<String> targetMajors) {
         this.targetMajors = targetMajors;
+    }
+
+    public Set<String> getAllowedUniversities() {
+        return allowedUniversities;
+    }
+
+    public void setAllowedUniversities(Set<String> allowedUniversities) {
+        this.allowedUniversities = allowedUniversities;
+    }
+
+    public Set<String> getAllowedMajors() {
+        return allowedMajors;
+    }
+
+    public void setAllowedMajors(Set<String> allowedMajors) {
+        this.allowedMajors = allowedMajors;
     }
 }

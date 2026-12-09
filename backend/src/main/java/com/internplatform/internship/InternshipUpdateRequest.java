@@ -57,6 +57,16 @@ public record InternshipUpdateRequest(
         @Size(max = 10, message = "At most 10 target majors are allowed")
         List<String> targetMajors,
 
+        /** Omitted = unchanged; an explicit [] clears the restriction back to "open to
+         *  everyone" — same tri-state handling as skillIds/targetMajors above (a plain List
+         *  needs no JsonNode wrapper, unlike minimumAcademicYear's Integer). Editing this never
+         *  retroactively affects applications already submitted. */
+        @Size(max = 20, message = "At most 20 allowed universities are allowed")
+        List<String> allowedUniversities,
+
+        @Size(max = 10, message = "At most 10 allowed majors are allowed")
+        List<String> allowedMajors,
+
         JsonNode minimumAcademicYear,
 
         ApplicationMethod applicationMethod,

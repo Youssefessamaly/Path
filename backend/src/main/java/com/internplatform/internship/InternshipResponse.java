@@ -19,6 +19,8 @@ public record InternshipResponse(
         List<InternshipSkillResponse> skills,
         List<String> targetMajors,
         Integer minimumAcademicYear,
+        List<String> allowedUniversities,
+        List<String> allowedMajors,
         ApplicationMethod applicationMethod,
         String externalApplicationUrl,
         OffsetDateTime createdAt,

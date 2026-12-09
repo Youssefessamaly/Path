@@ -20,6 +20,8 @@ public record InternInternshipResponse(
         List<InternshipSkillResponse> skills,
         List<String> targetMajors,
         Integer minimumAcademicYear,
+        List<String> allowedUniversities,
+        List<String> allowedMajors,
         ApplicationMethod applicationMethod,
         String externalApplicationUrl,
         int relevancePercentage,
@@ -28,6 +30,11 @@ public record InternInternshipResponse(
         List<InternshipSkillResponse> matchedSkills,
         boolean majorMatch,
         boolean favorited,
+        /** Whether THIS caller currently satisfies allowedUniversities/allowedMajors — shown
+         *  so a student sees eligibility criteria before applying, per the product requirement
+         *  that browsing stays available even when ineligible. Null reason means eligible. */
+        boolean eligible,
+        String ineligibilityReason,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
 ) {

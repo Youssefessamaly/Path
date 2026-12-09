@@ -89,7 +89,8 @@ public class InternInternshipFeedService {
                 .map(scored -> toResponse(
                         scored,
                         companyProfiles.get(scored.internship().getCompanyProfileId()),
-                        favoriteInternshipIds.contains(scored.internship().getId())
+                        favoriteInternshipIds.contains(scored.internship().getId()),
+                        profile
                 ))
                 .toList();
     }
@@ -113,7 +114,7 @@ public class InternInternshipFeedService {
         }
 
         boolean favorited = favoriteRepository.existsByInternProfileIdAndInternshipId(profile.getId(), internship.getId());
-        return toResponse(score(internship, profile), companyProfile, favorited);
+        return toResponse(score(internship, profile), companyProfile, favorited, profile);
     }
 
     /**
@@ -146,7 +147,7 @@ public class InternInternshipFeedService {
                 .filter(internship -> AcademicYearEligibility.satisfies(internship, profile))
                 .filter(internship -> isCompanyApproved(internship, companyProfiles))
                 .map(internship -> score(internship, profile))
-                .map(scored -> toResponse(scored, companyProfiles.get(scored.internship().getCompanyProfileId()), true))
+                .map(scored -> toResponse(scored, companyProfiles.get(scored.internship().getCompanyProfileId()), true, profile))
                 .toList();
     }
 
@@ -301,7 +302,7 @@ public class InternInternshipFeedService {
         return Math.max(0, Math.min(100, value));
     }
 
-    private InternInternshipResponse toResponse(ScoredInternship scored, CompanyProfile company, boolean favorited) {
+    private InternInternshipResponse toResponse(ScoredInternship scored, CompanyProfile company, boolean favorited, InternProfile profile) {
         Internship internship = scored.internship();
 
         List<InternshipSkillResponse> skills = internship.getSkills().stream()
@@ -316,6 +317,13 @@ public class InternInternshipFeedService {
         List<String> targetMajors = internship.getTargetMajors().stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
+        List<String> allowedUniversities = internship.getAllowedUniversities().stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+        List<String> allowedMajors = internship.getAllowedMajors().stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+        InternshipEligibility.Result eligibility = InternshipEligibility.evaluate(internship, profile);
 
         return new InternInternshipResponse(
                 internship.getId(),
@@ -332,6 +340,8 @@ public class InternInternshipFeedService {
                 skills,
                 targetMajors,
                 internship.getMinimumAcademicYear(),
+                allowedUniversities,
+                allowedMajors,
                 internship.getApplicationMethod(),
                 internship.getExternalApplicationUrl(),
                 scored.relevancePercentage(),
@@ -340,6 +350,8 @@ public class InternInternshipFeedService {
                 matchedSkills,
                 scored.majorMatch(),
                 favorited,
+                eligibility.eligible(),
+                eligibility.reason(),
                 internship.getCreatedAt(),
                 internship.getUpdatedAt()
         );

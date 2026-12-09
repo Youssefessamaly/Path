@@ -28,6 +28,10 @@ public class InternshipService {
     private static final int MAX_TARGET_MAJOR_LENGTH = 150;
     private static final int MAX_TARGET_MAJORS = 10;
     private static final int MAX_EXTERNAL_APPLICATION_URL_LENGTH = 2048;
+    private static final int MAX_ALLOWED_MAJOR_LENGTH = 150;
+    private static final int MAX_ALLOWED_MAJORS = 10;
+    private static final int MAX_ALLOWED_UNIVERSITY_LENGTH = 200;
+    private static final int MAX_ALLOWED_UNIVERSITIES = 20;
 
     // Deliberately mirrors CompanyProfileRequest's website pattern: case-insensitive,
     // http(s)-only (so javascript:, file:, data:, etc. can never match), host + TLD required.
@@ -67,6 +71,12 @@ public class InternshipService {
         internship.setTargetMajors(normalizeTargetMajors(
                 request.targetMajors() != null ? request.targetMajors() : List.of()));
         internship.setMinimumAcademicYear(request.minimumAcademicYear());
+        internship.setAllowedUniversities(normalizeNameSet(
+                request.allowedUniversities() != null ? request.allowedUniversities() : List.of(),
+                MAX_ALLOWED_UNIVERSITY_LENGTH, MAX_ALLOWED_UNIVERSITIES, "Allowed university"));
+        internship.setAllowedMajors(normalizeNameSet(
+                request.allowedMajors() != null ? request.allowedMajors() : List.of(),
+                MAX_ALLOWED_MAJOR_LENGTH, MAX_ALLOWED_MAJORS, "Allowed major"));
 
         String validatedUrl = resolveFinalExternalApplicationUrl(
                 request.applicationMethod(), normalizeExternalApplicationUrl(request.externalApplicationUrl()));
@@ -142,6 +152,16 @@ public class InternshipService {
 
         if (request.targetMajors() != null) {
             internship.setTargetMajors(normalizeTargetMajors(request.targetMajors()));
+        }
+
+        if (request.allowedUniversities() != null) {
+            internship.setAllowedUniversities(normalizeNameSet(
+                    request.allowedUniversities(), MAX_ALLOWED_UNIVERSITY_LENGTH, MAX_ALLOWED_UNIVERSITIES, "Allowed university"));
+        }
+
+        if (request.allowedMajors() != null) {
+            internship.setAllowedMajors(normalizeNameSet(
+                    request.allowedMajors(), MAX_ALLOWED_MAJOR_LENGTH, MAX_ALLOWED_MAJORS, "Allowed major"));
         }
 
         if (request.minimumAcademicYear() != null) {
@@ -269,6 +289,47 @@ public class InternshipService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "At most " + MAX_TARGET_MAJORS + " target majors are allowed"
+            );
+        }
+
+        return new LinkedHashSet<>(byNormalizedKey.values());
+    }
+
+    /**
+     * General-purpose version of the same normalization normalizeTargetMajors applies (trim,
+     * collapse whitespace, drop blanks, case-insensitive dedup keeping first-seen casing,
+     * per-value length cap, total-count cap) — used for the V48 eligibility restriction lists
+     * (allowedUniversities, allowedMajors) so they stay byte-for-byte consistent with how
+     * InternshipEligibility later compares them, without touching targetMajors' own existing
+     * behavior/tests.
+     */
+    private Set<String> normalizeNameSet(List<String> rawValues, int maxLength, int maxCount, String fieldLabel) {
+        LinkedHashMap<String, String> byNormalizedKey = new LinkedHashMap<>();
+
+        for (String raw : rawValues) {
+            if (raw == null) {
+                continue;
+            }
+
+            String trimmed = raw.trim().replaceAll("\\s+", " ");
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+
+            if (trimmed.length() > maxLength) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        fieldLabel + " must be at most " + maxLength + " characters: " + trimmed
+                );
+            }
+
+            byNormalizedKey.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+        }
+
+        if (byNormalizedKey.size() > maxCount) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "At most " + maxCount + " " + fieldLabel.toLowerCase(Locale.ROOT) + " values are allowed"
             );
         }
 
@@ -407,6 +468,12 @@ public class InternshipService {
         List<String> targetMajors = internship.getTargetMajors().stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
+        List<String> allowedUniversities = internship.getAllowedUniversities().stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+        List<String> allowedMajors = internship.getAllowedMajors().stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
 
         return new InternshipResponse(
                 internship.getId(),
@@ -422,6 +489,8 @@ public class InternshipService {
                 skills,
                 targetMajors,
                 internship.getMinimumAcademicYear(),
+                allowedUniversities,
+                allowedMajors,
                 internship.getApplicationMethod(),
                 internship.getExternalApplicationUrl(),
                 internship.getCreatedAt(),

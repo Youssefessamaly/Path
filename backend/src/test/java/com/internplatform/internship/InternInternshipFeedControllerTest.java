@@ -945,4 +945,77 @@ class InternInternshipFeedControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
+
+    // ===== University/major eligibility restrictions (V48) — unlike minimumAcademicYear,
+    // these are never folded into a 404: browsing stays available to an ineligible student,
+    // with the criteria and a clear reason shown in the response. Enforcement at application
+    // submission is covered separately in InternshipApplicationControllerTest. =====
+
+    @Test
+    void ineligibleStudentCanStillSeeInternshipDetailWithAClearReason() throws Exception {
+        createCompletedInternProfile(internUser, "Computer Science", List.of("Java"));
+        Internship internship = createInternship(
+                List.of("Java"), Set.of(), LocalDate.now(ZoneOffset.UTC).plusDays(30), InternshipStatus.OPEN);
+        internship.setAllowedUniversities(new HashSet<>(Set.of("Ain Shams University")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(get("/api/v1/intern/internships/" + internship.getId()).with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowedUniversities[0]").value("Ain Shams University"))
+                .andExpect(jsonPath("$.eligible").value(false))
+                .andExpect(jsonPath("$.ineligibilityReason").isNotEmpty());
+    }
+
+    @Test
+    void eligibleStudentSeesEligibleTrueWithNoReason() throws Exception {
+        createCompletedInternProfile(internUser, "Computer Science", List.of("Java"));
+        Internship internship = createInternship(
+                List.of("Java"), Set.of(), LocalDate.now(ZoneOffset.UTC).plusDays(30), InternshipStatus.OPEN);
+        internship.setAllowedUniversities(new HashSet<>(Set.of("Cairo University")));
+        internship.setAllowedMajors(new HashSet<>(Set.of("Computer Science")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(get("/api/v1/intern/internships/" + internship.getId()).with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eligible").value(true))
+                .andExpect(jsonPath("$.ineligibilityReason").doesNotExist());
+    }
+
+    @Test
+    void unrestrictedInternshipIsEligibleForEveryStudent() throws Exception {
+        createCompletedInternProfile(internUser, "Computer Science", List.of("Java"));
+        Internship internship = createInternship(
+                List.of("Java"), Set.of(), LocalDate.now(ZoneOffset.UTC).plusDays(30), InternshipStatus.OPEN);
+
+        mockMvc.perform(get("/api/v1/intern/internships/" + internship.getId()).with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowedUniversities.length()").value(0))
+                .andExpect(jsonPath("$.allowedMajors.length()").value(0))
+                .andExpect(jsonPath("$.eligible").value(true));
+    }
+
+    // ===== Custom free-text skills (e.g. "Workday") — created non-standard via POST
+    // /intern/skills, deliberately excluded only from the general catalog browse list. Feed
+    // matching looks the required skill up by id, never filtering by the standard flag, so a
+    // custom skill must count toward matchedSkillCount/relevancePercentage exactly like a
+    // seeded catalog one. =====
+
+    @Test
+    void customNonStandardSkillCountsTowardMatchingJustLikeACatalogSkill() throws Exception {
+        Skill customSkill = new Skill("Workday " + java.util.UUID.randomUUID());
+        customSkill.setStandard(false);
+        skillRepository.saveAndFlush(customSkill);
+
+        createCompletedInternProfile(internUser, "Computer Science", List.of(customSkill.getName()));
+        createInternship(
+                List.of(customSkill.getName()), Set.of(), LocalDate.now(ZoneOffset.UTC).plusDays(30), InternshipStatus.OPEN);
+
+        // No target majors set on this internship, so only the skill-score component applies —
+        // same 70 other tests in this file get for a single matched required skill with no
+        // major match.
+        mockMvc.perform(get("/api/v1/intern/internships").with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].matchedSkillCount").value(1))
+                .andExpect(jsonPath("$[0].relevancePercentage").value(70));
+    }
 }
