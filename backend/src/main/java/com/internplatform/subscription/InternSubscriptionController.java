@@ -1,5 +1,8 @@
 package com.internplatform.subscription;
 
+import com.internplatform.subscription.apple.ApplePurchaseConfirmationRequest;
+import com.internplatform.subscription.apple.ApplePurchaseConfirmationResponse;
+import com.internplatform.subscription.apple.ApplePurchaseConfirmationService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -19,10 +22,16 @@ public class InternSubscriptionController {
 
     private final EntitlementService entitlementService;
     private final SubscriptionSyncService syncService;
+    private final ApplePurchaseConfirmationService applePurchaseConfirmationService;
 
-    public InternSubscriptionController(EntitlementService entitlementService, SubscriptionSyncService syncService) {
+    public InternSubscriptionController(
+            EntitlementService entitlementService,
+            SubscriptionSyncService syncService,
+            ApplePurchaseConfirmationService applePurchaseConfirmationService
+    ) {
         this.entitlementService = entitlementService;
         this.syncService = syncService;
+        this.applePurchaseConfirmationService = applePurchaseConfirmationService;
     }
 
     @GetMapping("/status")
@@ -33,6 +42,18 @@ public class InternSubscriptionController {
     @PostMapping("/sync")
     public EntitlementContext sync(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SubscriptionSyncRequest request) {
         return syncService.sync(currentUserId(jwt), request.originalTransactionId());
+    }
+
+    /** Called by the mobile client immediately after expo-iap resolves a purchase/restore —
+     *  see ApplePurchaseConfirmationService for the verification + attribution rules. This is
+     *  the fast path; AppleNotificationProcessor independently applies the same transaction
+     *  whenever Apple's own webhook arrives, so a confirmation never depends on the client
+     *  calling this at all. */
+    @PostMapping("/confirm-purchase")
+    public ApplePurchaseConfirmationResponse confirmPurchase(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ApplePurchaseConfirmationRequest request
+    ) {
+        return applePurchaseConfirmationService.confirm(currentUserId(jwt), request);
     }
 
     private UUID currentUserId(Jwt jwt) {

@@ -9,6 +9,7 @@ import com.internplatform.subscription.UserSubscription;
 import com.internplatform.subscription.UserSubscriptionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -40,15 +41,18 @@ public class AppleNotificationProcessor {
     private final AppleJwsVerifier jwsVerifier;
     private final PurchaseEventRecorder purchaseEventRecorder;
     private final UserSubscriptionRepository subscriptionRepository;
+    private final String expectedBundleId;
 
     public AppleNotificationProcessor(
             AppleJwsVerifier jwsVerifier,
             PurchaseEventRecorder purchaseEventRecorder,
-            UserSubscriptionRepository subscriptionRepository
+            UserSubscriptionRepository subscriptionRepository,
+            @Value("${app.subscription.apple.bundle-id}") String expectedBundleId
     ) {
         this.jwsVerifier = jwsVerifier;
         this.purchaseEventRecorder = purchaseEventRecorder;
         this.subscriptionRepository = subscriptionRepository;
+        this.expectedBundleId = expectedBundleId;
     }
 
     @Transactional
@@ -72,6 +76,19 @@ public class AppleNotificationProcessor {
 
         JsonNode transaction = jwsVerifier.verifyAndDecode(signedTransactionInfo);
         JsonNode renewal = signedRenewalInfo != null ? jwsVerifier.verifyAndDecode(signedRenewalInfo) : null;
+
+        // A validly Apple-signed transaction for a DIFFERENT app would otherwise pass JWS
+        // verification just as well as one of ours — bundleId ties a transaction to this
+        // specific app (must match mobile/app.json's ios.bundleIdentifier). A mismatch here
+        // means this notification was never meant for PATH at all; never apply it.
+        String bundleId = transaction.path("bundleId").asText(null);
+        if (!expectedBundleId.equals(bundleId)) {
+            purchaseEventRecorder.recordIfNew(SubscriptionPlatform.APPLE_APP_STORE, notificationType,
+                    notificationUUID, payload.toString(), null, PurchaseEventOutcome.FAILED);
+            log.warn("Rejected Apple notification {}: bundleId {} does not match expected {}",
+                    notificationType, bundleId, expectedBundleId);
+            return;
+        }
 
         String originalTransactionId = transaction.path("originalTransactionId").asText();
         String productId = transaction.path("productId").asText();

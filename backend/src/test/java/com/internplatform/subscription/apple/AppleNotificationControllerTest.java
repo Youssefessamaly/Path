@@ -31,7 +31,10 @@ import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -126,21 +129,65 @@ class AppleNotificationControllerTest {
     }
 
     private String buildSignedNotification(UUID userId, String originalTransactionId, String notificationUUID) throws Exception {
+        return buildSignedNotification(userId, originalTransactionId, notificationUUID, "SUBSCRIBED", null, null);
+    }
+
+    /** General-purpose builder for every notificationType AppleNotificationProcessor handles.
+     *  gracePeriodExpiresAtMillis, when non-null, attaches a signedRenewalInfo JWS carrying it
+     *  (and autoRenewStatus=0) — the shape DID_FAIL_TO_RENEW/GRACE_PERIOD needs; every other
+     *  notification type omits signedRenewalInfo entirely, exactly like Apple does for types
+     *  that carry no renewal info. */
+    /** Must match application.yml's app.subscription.apple.bundle-id default. */
+    private static final String VALID_BUNDLE_ID = "com.youssefessamaly.path";
+
+    private String buildSignedNotification(
+            UUID userId, String originalTransactionId, String notificationUUID,
+            String notificationType, String subtype, Long gracePeriodExpiresAtMillis
+    ) throws Exception {
+        return buildSignedNotification(userId, originalTransactionId, notificationUUID,
+                notificationType, subtype, gracePeriodExpiresAtMillis, VALID_BUNDLE_ID);
+    }
+
+    private String buildSignedNotification(
+            UUID userId, String originalTransactionId, String notificationUUID,
+            String notificationType, String subtype, Long gracePeriodExpiresAtMillis, String bundleId
+    ) throws Exception {
         long expiresAtMillis = Instant.now().plus(30, ChronoUnit.DAYS).toEpochMilli();
 
         String transactionJws = sign(Map.of(
                 "originalTransactionId", originalTransactionId,
                 "productId", "com.path.plus.monthly",
+                "bundleId", bundleId,
                 "expiresDate", expiresAtMillis,
                 "appAccountToken", userId.toString(),
                 "environment", "Sandbox"
         ));
 
-        return sign(Map.of(
-                "notificationType", "SUBSCRIBED",
-                "notificationUUID", notificationUUID,
-                "data", Map.of("signedTransactionInfo", transactionJws)
-        ));
+        Map<String, Object> data = new HashMap<>();
+        data.put("signedTransactionInfo", transactionJws);
+        if (gracePeriodExpiresAtMillis != null) {
+            String renewalJws = sign(Map.of(
+                    "autoRenewStatus", 0,
+                    "gracePeriodExpiresDate", gracePeriodExpiresAtMillis
+            ));
+            data.put("signedRenewalInfo", renewalJws);
+        }
+
+        Map<String, Object> notification = new HashMap<>();
+        notification.put("notificationType", notificationType);
+        notification.put("notificationUUID", notificationUUID);
+        notification.put("data", data);
+        if (subtype != null) {
+            notification.put("subtype", subtype);
+        }
+        return sign(notification);
+    }
+
+    private void postNotification(String signedPayload) throws Exception {
+        mockMvc.perform(post("/api/v1/webhooks/apple/app-store-notifications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("signedPayload", signedPayload))))
+                .andExpect(status().isOk());
     }
 
     private String sign(Map<String, Object> claims) throws Exception {
@@ -229,4 +276,126 @@ class AppleNotificationControllerTest {
                         .content(objectMapper.writeValueAsString(Map.of("signedPayload", "not-a-jws"))))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void notificationForADifferentAppsBundleIdIsIgnored() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        String signedPayload = buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(),
+                "SUBSCRIBED", null, null, "com.some.other.app");
+
+        postNotification(signedPayload);
+
+        assertThat(subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId))
+                .isEmpty();
+    }
+
+    // ===== Lifecycle transitions (renewal, grace period, expiry, refund, revoke) =====
+
+    @Test
+    void didRenewNotificationRenewsAnActiveSubscription() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        postNotification(buildSignedNotification(user.getId(), originalTransactionId, UUID.randomUUID().toString()));
+        UserSubscription afterSubscribe = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        OffsetDateTime firstPeriodEnd = afterSubscribe.getCurrentPeriodEnd();
+
+        postNotification(buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(), "DID_RENEW", null, null));
+
+        UserSubscription renewed = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        assertThat(renewed.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
+        assertThat(renewed.getCurrentPeriodEnd()).isAfterOrEqualTo(firstPeriodEnd);
+    }
+
+    @Test
+    void didFailToRenewWithGracePeriodSubtypeEntersGraceStatus() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+        long gracePeriodExpiresAtMillis = Instant.now().plus(3, ChronoUnit.DAYS).toEpochMilli();
+
+        postNotification(buildSignedNotification(user.getId(), originalTransactionId, UUID.randomUUID().toString()));
+        postNotification(buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(),
+                "DID_FAIL_TO_RENEW", "GRACE_PERIOD", gracePeriodExpiresAtMillis));
+
+        UserSubscription subscription = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.GRACE);
+        assertThat(subscription.getGracePeriodEnd())
+                .isEqualTo(Instant.ofEpochMilli(gracePeriodExpiresAtMillis).atOffset(ZoneOffset.UTC));
+        // GRACE still grants PATH Plus access (see EntitlementService/SubscriptionStatus docs).
+    }
+
+    @Test
+    void didFailToRenewWithoutGracePeriodExpiresTheSubscription() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        postNotification(buildSignedNotification(user.getId(), originalTransactionId, UUID.randomUUID().toString()));
+        postNotification(buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(),
+                "DID_FAIL_TO_RENEW", null, null));
+
+        UserSubscription subscription = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.EXPIRED);
+    }
+
+    @Test
+    void expiredNotificationExpiresTheSubscription() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        postNotification(buildSignedNotification(user.getId(), originalTransactionId, UUID.randomUUID().toString()));
+        postNotification(buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(), "EXPIRED", null, null));
+
+        UserSubscription subscription = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.EXPIRED);
+    }
+
+    @Test
+    void refundNotificationRevokesTheSubscription() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        postNotification(buildSignedNotification(user.getId(), originalTransactionId, UUID.randomUUID().toString()));
+        postNotification(buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(), "REFUND", null, null));
+
+        UserSubscription subscription = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.REVOKED);
+        assertThat(subscription.getRevokedReason()).contains("REFUND");
+    }
+
+    @Test
+    void revokeNotificationRevokesTheSubscription() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        postNotification(buildSignedNotification(user.getId(), originalTransactionId, UUID.randomUUID().toString()));
+        postNotification(buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(), "REVOKE", null, null));
+
+        UserSubscription subscription = subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId)
+                .orElseThrow();
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.REVOKED);
+    }
+
 }

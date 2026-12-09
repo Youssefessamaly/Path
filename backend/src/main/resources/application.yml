@@ -72,6 +72,13 @@ app:
     # prod.yml overrides this to false, which removes the bean (and therefore the endpoint)
     # entirely rather than merely gating it at request time.
     manual-grant-enabled: ${SUBSCRIPTION_MANUAL_GRANT_ENABLED:true}
+    apple:
+      # Must match mobile/app.json's ios.bundleIdentifier exactly. Every Apple-signed
+      # transaction (webhook and client-confirmed alike) is rejected unless its own bundleId
+      # matches this — otherwise a signed transaction legitimately issued for some OTHER
+      # app could be replayed against PATH's backend. See ApplePurchaseConfirmationService
+      # and AppleNotificationProcessor.
+      bundle-id: ${SUBSCRIPTION_APPLE_BUNDLE_ID:com.youssefessamaly.path}
   ai:
     # Provider-independent AI scaffolding (Stage 5A — see com.internplatform.screening.ai).
     # "disabled" (the default) means no model, no network call, nothing sent anywhere.
