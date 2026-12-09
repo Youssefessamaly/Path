@@ -160,7 +160,7 @@ function PersonalDetailsScreen() {
                   label="First name"
                   value={firstName}
                   onChangeText={setFirstName}
-                  placeholder="Amina"
+                  placeholder="First name"
                   autoCapitalize="words"
                   textContentType="givenName"
                   style={styles.rowItem}
@@ -169,7 +169,7 @@ function PersonalDetailsScreen() {
                   label="Last name"
                   value={lastName}
                   onChangeText={setLastName}
-                  placeholder="Hassan"
+                  placeholder="Last name"
                   autoCapitalize="words"
                   textContentType="familyName"
                   style={styles.rowItem}
