@@ -13,6 +13,8 @@ import com.internplatform.internship.InternshipStatus;
 import com.internplatform.internship.WorkMode;
 import com.internplatform.internshipapplication.InternshipApplication;
 import com.internplatform.internshipapplication.InternshipApplicationRepository;
+import com.internplatform.subscription.SubscriptionTestFixtures;
+import com.internplatform.subscription.UserSubscriptionRepository;
 import com.internplatform.user.Role;
 import com.internplatform.user.User;
 import com.internplatform.user.UserRepository;
@@ -83,6 +85,9 @@ class InternInterviewFeedbackControllerTest {
 
     @Autowired
     private SkillRepository skillRepository;
+
+    @Autowired
+    private UserSubscriptionRepository userSubscriptionRepository;
 
     private User createUser(Role role) {
         return userRepository.saveAndFlush(
@@ -166,6 +171,7 @@ class InternInterviewFeedbackControllerTest {
         CompanyProfile profile = createCompanyProfile(owner);
         Internship internship = createInternship(profile);
         ApplicationFixture fixture = createApplication(internship);
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(userSubscriptionRepository, fixture.internUser().getId());
         String sessionId = createSession(owner, fixture.application().getId());
 
         mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/assessment")
@@ -204,6 +210,7 @@ class InternInterviewFeedbackControllerTest {
         CompanyProfile profile = createCompanyProfile(owner);
         Internship internship = createInternship(profile);
         ApplicationFixture fixture = createApplication(internship);
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(userSubscriptionRepository, fixture.internUser().getId());
         String sessionId = createSession(owner, fixture.application().getId());
 
         mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback")
@@ -229,9 +236,40 @@ class InternInterviewFeedbackControllerTest {
         ApplicationFixture fixture = createApplication(internship);
 
         User otherIntern = createUser(Role.INTERN);
+        // Grants Plus to the OTHER intern specifically, so a 404 here proves the ownership
+        // check still runs (and runs correctly) rather than just reflecting a 402 every
+        // non-subscriber would get regardless of whose application they asked for.
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(userSubscriptionRepository, otherIntern.getId());
 
         mockMvc.perform(get("/api/v1/intern/applications/" + fixture.application().getId() + "/interview-feedback")
                         .with(asUser(otherIntern)))
                 .andExpect(status().isNotFound());
+    }
+
+    /** PATH Plus invariant: detailed interview feedback is a premium feature — a non-Plus
+     *  intern is blocked before any application/ownership lookup even happens. */
+    @Test
+    void nonPlusInternCannotViewPublishedFeedback() throws Exception {
+        User owner = createUser(Role.COMPANY);
+        CompanyProfile profile = createCompanyProfile(owner);
+        Internship internship = createInternship(profile);
+        ApplicationFixture fixture = createApplication(internship);
+        String sessionId = createSession(owner, fixture.application().getId());
+
+        mockMvc.perform(put("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback")
+                        .with(asUser(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("strengths", "Great communicator"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/submit").with(asUser(owner)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/approve").with(asUser(owner)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/company/interview-sessions/" + sessionId + "/candidate-feedback/publish").with(asUser(owner)))
+                .andExpect(status().isOk());
+
+        // fixture.internUser() deliberately never granted a subscription in this test.
+        mockMvc.perform(get("/api/v1/intern/applications/" + fixture.application().getId() + "/interview-feedback")
+                        .with(asUser(fixture.internUser())))
+                .andExpect(status().isPaymentRequired());
     }
 }

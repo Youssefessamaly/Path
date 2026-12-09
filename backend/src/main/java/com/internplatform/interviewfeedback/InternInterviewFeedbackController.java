@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Free for every intern — access gated only by SecurityConfig's existing
- *  /api/v1/intern/** matcher, no entitlement check. See InternInterviewFeedbackService's
- *  Javadoc for the published-only guarantee. */
+/** PATH Plus-gated — returns 402 for an inactive subscription (see
+ *  InternInterviewFeedbackService.listPublished). See InternInterviewFeedbackService's Javadoc
+ *  for the published-only guarantee, which holds regardless of subscription status. */
 @RestController
 @RequestMapping("/api/v1/intern/applications/{applicationId}/interview-feedback")
 public class InternInterviewFeedbackController {

@@ -126,6 +126,7 @@ class PathConnectSafetyFlowTest {
         User repUser = createUser(Role.COMPANY);
         PathConnectRepresentative rep = createActiveRepresentative(profile, repUser, owner);
         User intern = createUser(Role.INTERN);
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(subscriptionRepository, intern.getId());
 
         mockMvc.perform(post("/api/v1/intern/path-connect/reports")
                         .with(asUser(intern)).contentType(MediaType.APPLICATION_JSON)
@@ -153,6 +154,7 @@ class PathConnectSafetyFlowTest {
         String requestId = objectMapper.readTree(createResponse).get("id").asText();
 
         User internB = createUser(Role.INTERN);
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(subscriptionRepository, internB.getId());
 
         mockMvc.perform(post("/api/v1/intern/path-connect/blocks")
                         .with(asUser(internA)).contentType(MediaType.APPLICATION_JSON)

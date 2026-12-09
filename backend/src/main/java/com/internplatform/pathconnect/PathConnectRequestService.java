@@ -10,12 +10,15 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Student-side request creation/history/withdraw. Order of checks in create() is deliberate:
- * entitlement, then the student's own quota, then the company's shared capacity — see
- * PathConnectQuotaService's Javadoc for why those last two aren't symmetric. If capacity fails,
- * the quota increment from the step before it is rolled back along with everything else in
- * this transaction, so a capacity-rejected attempt never actually costs the student part of
- * their monthly allowance.
+ * Student-side request creation/history/withdraw — every method here is PATH Plus-gated, not
+ * only create(): an expired subscriber loses the ability to view/manage existing requests too,
+ * consistent with every other Plus feature (the underlying rows are never deleted, only access
+ * is gated — see PathConnectQuotaService and the entitlement-lifecycle test). Order of checks
+ * in create() is deliberate: entitlement, then the student's own quota, then the company's
+ * shared capacity — see PathConnectQuotaService's Javadoc for why those last two aren't
+ * symmetric. If capacity fails, the quota increment from the step before it is rolled back
+ * along with everything else in this transaction, so a capacity-rejected attempt never
+ * actually costs the student part of their monthly allowance.
  */
 @Service
 public class PathConnectRequestService {
@@ -54,6 +57,7 @@ public class PathConnectRequestService {
 
     @Transactional(readOnly = true)
     public List<ConnectRequestResponse> listMine(UUID internUserId) {
+        entitlementService.requireActive(internUserId);
         return requestRepository.findAllByInternUserIdOrderByCreatedAtDesc(internUserId).stream()
                 .map(this::toResponseWithLookup)
                 .toList();
@@ -61,6 +65,7 @@ public class PathConnectRequestService {
 
     @Transactional
     public ConnectRequestResponse withdraw(UUID internUserId, UUID requestId) {
+        entitlementService.requireActive(internUserId);
         PathConnectRequest request = requestRepository.findByIdAndInternUserId(requestId, internUserId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found"));
         if (request.getStatus() != RequestStatus.PENDING) {

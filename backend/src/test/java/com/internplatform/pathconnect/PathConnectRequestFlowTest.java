@@ -115,8 +115,11 @@ class PathConnectRequestFlowTest {
         return objectMapper.writeValueAsString(body);
     }
 
+    /** PATH Plus invariant (corrected): PATH Connect — including just browsing the directory —
+     *  is a premium feature, not only submitting a request. A free student gets a static
+     *  preview/upgrade prompt client-side; the API itself 402s. */
     @Test
-    void directoryIsFreeEvenWithoutAPlusSubscription() throws Exception {
+    void directoryRequiresAnActivePlusSubscription() throws Exception {
         User owner = createUser(Role.COMPANY);
         CompanyProfile profile = createCompanyProfile(owner, "Pathora Technologies");
         enableConnect(profile);
@@ -125,6 +128,22 @@ class PathConnectRequestFlowTest {
         createActiveRepresentative(profile, repUser, owner);
 
         User intern = createUser(Role.INTERN);
+
+        mockMvc.perform(get("/api/v1/intern/path-connect/representatives").with(asUser(intern)))
+                .andExpect(status().isPaymentRequired());
+    }
+
+    @Test
+    void plusInternCanBrowseTheDirectory() throws Exception {
+        User owner = createUser(Role.COMPANY);
+        CompanyProfile profile = createCompanyProfile(owner, "Pathora Technologies");
+        enableConnect(profile);
+        User repUser = createUser(Role.COMPANY);
+        companyMemberRepository.saveAndFlush(new CompanyMember(profile.getId(), repUser.getId(), AtsMemberRole.RECRUITER, MemberStatus.ACTIVE));
+        createActiveRepresentative(profile, repUser, owner);
+
+        User intern = createUser(Role.INTERN);
+        SubscriptionTestFixtures.grantActiveSandboxSubscription(subscriptionRepository, intern.getId());
 
         mockMvc.perform(get("/api/v1/intern/path-connect/representatives").with(asUser(intern)))
                 .andExpect(status().isOk())

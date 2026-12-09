@@ -4,6 +4,7 @@ import com.internplatform.internprofile.InternProfile;
 import com.internplatform.internprofile.InternProfileRepository;
 import com.internplatform.internshipapplication.InternshipApplication;
 import com.internplatform.internshipapplication.InternshipApplicationRepository;
+import com.internplatform.subscription.EntitlementService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,11 +14,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Free for every intern — no entitlement check. Only ever returns PUBLISHED CandidateFeedback
- * rows, and only the candidate-facing fields (InternCandidateFeedbackResponse) — never
- * InterviewAssessment's internal notes, never a DRAFT/PENDING_APPROVAL/APPROVED-but-unpublished
- * row. Plus-only coaching built on top of released feedback lives in com.internplatform.plus,
- * a later phase, and reads this same published content read-only.
+ * PATH Plus-gated (EntitlementService.requireActive) — detailed interview outcomes/feedback
+ * are a premium feature; only APPLIED/ACCEPTED/REJECTED application status stays free (see
+ * InternshipApplicationController, untouched by this gate). Only ever returns PUBLISHED
+ * CandidateFeedback rows, and only the candidate-facing fields (InternCandidateFeedbackResponse)
+ * — never InterviewAssessment's internal notes, never a DRAFT/PENDING_APPROVAL/
+ * APPROVED-but-unpublished row, regardless of the caller's subscription status. Plus-only
+ * coaching built on top of released feedback lives in com.internplatform.plus and reads this
+ * same published content read-only (already separately Plus-gated there).
  */
 @Service
 public class InternInterviewFeedbackService {
@@ -26,21 +30,26 @@ public class InternInterviewFeedbackService {
     private final InternshipApplicationRepository applicationRepository;
     private final InterviewSessionRepository sessionRepository;
     private final CandidateFeedbackRepository feedbackRepository;
+    private final EntitlementService entitlementService;
 
     public InternInterviewFeedbackService(
             InternProfileRepository internProfileRepository,
             InternshipApplicationRepository applicationRepository,
             InterviewSessionRepository sessionRepository,
-            CandidateFeedbackRepository feedbackRepository
+            CandidateFeedbackRepository feedbackRepository,
+            EntitlementService entitlementService
     ) {
         this.internProfileRepository = internProfileRepository;
         this.applicationRepository = applicationRepository;
         this.sessionRepository = sessionRepository;
         this.feedbackRepository = feedbackRepository;
+        this.entitlementService = entitlementService;
     }
 
     @Transactional(readOnly = true)
     public List<InternCandidateFeedbackResponse> listPublished(UUID userId, UUID applicationId) {
+        entitlementService.requireActive(userId);
+
         InternProfile profile = internProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
         InternshipApplication application = applicationRepository.findByIdAndInternProfileId(applicationId, profile.getId())
