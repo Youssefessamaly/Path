@@ -89,6 +89,9 @@ class CompanyApplicationControllerTest {
     private InternshipApplicationQuestionRepository questionRepository;
 
     @Autowired
+    private InternshipApplicationQuestionOptionRepository optionRepository;
+
+    @Autowired
     private SkillRepository skillRepository;
 
     @Autowired
@@ -213,6 +216,34 @@ class CompanyApplicationControllerTest {
         answer.setRequiredSnapshot(required);
         answer.setDisplayOrderSnapshot(order);
         answer.setAnswerText(answerText);
+        return answerRepository.saveAndFlush(answer);
+    }
+
+    /** Same as createAnswer, but for a MULTIPLE_CHOICE answer — creates a real option row
+     *  first, since InternshipApplicationAnswer.selectedOptionId has a live FK to
+     *  internship_application_question_options. */
+    private InternshipApplicationAnswer createMultipleChoiceAnswer(
+            InternshipApplication application, String questionText, boolean required, int order, String selectedOptionText
+    ) {
+        InternshipApplicationQuestion question = new InternshipApplicationQuestion(application.getInternshipId());
+        question.setQuestionText(questionText);
+        question.setQuestionType(ApplicationQuestionType.MULTIPLE_CHOICE);
+        question.setRequired(required);
+        question.setDisplayOrder(order);
+        InternshipApplicationQuestion savedQuestion = questionRepository.saveAndFlush(question);
+
+        InternshipApplicationQuestionOption option = new InternshipApplicationQuestionOption(savedQuestion.getId());
+        option.setOptionText(selectedOptionText);
+        option.setDisplayOrder(0);
+        InternshipApplicationQuestionOption savedOption = optionRepository.saveAndFlush(option);
+
+        InternshipApplicationAnswer answer = new InternshipApplicationAnswer(application.getId(), savedQuestion.getId());
+        answer.setQuestionTextSnapshot(questionText);
+        answer.setQuestionTypeSnapshot(ApplicationQuestionType.MULTIPLE_CHOICE);
+        answer.setRequiredSnapshot(required);
+        answer.setDisplayOrderSnapshot(order);
+        answer.setAnswerText(selectedOptionText);
+        answer.setSelectedOptionId(savedOption.getId());
         return answerRepository.saveAndFlush(answer);
     }
 
@@ -386,6 +417,23 @@ class CompanyApplicationControllerTest {
                 .andExpect(jsonPath("$.answers[0].answer").value("Because I love backend work."))
                 .andExpect(jsonPath("$.answers[1].questionText").value("Tell us more"))
                 .andExpect(jsonPath("$.answers[1].answer").value("I have built several projects."));
+    }
+
+    @Test
+    void detailReturnsTheSelectedOptionForAMultipleChoiceAnswer() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        Internship internship = createInternship(companyProfile);
+        InternshipApplication application = createApplication(internship, profile, pdfBytes("resume"), "resume.pdf");
+        InternshipApplicationAnswer answer =
+                createMultipleChoiceAnswer(application, "Preferred work mode?", true, 0, "Hybrid");
+
+        mockMvc.perform(get(detailUrl(internship.getId(), application.getId())).with(asCompany()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answers.length()").value(1))
+                .andExpect(jsonPath("$.answers[0].questionText").value("Preferred work mode?"))
+                .andExpect(jsonPath("$.answers[0].questionType").value("MULTIPLE_CHOICE"))
+                .andExpect(jsonPath("$.answers[0].answer").value("Hybrid"))
+                .andExpect(jsonPath("$.answers[0].selectedOptionId").value(answer.getSelectedOptionId().toString()));
     }
 
     @Test

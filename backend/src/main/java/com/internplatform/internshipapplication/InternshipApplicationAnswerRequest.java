@@ -14,7 +14,14 @@ public record InternshipApplicationAnswerRequest(
         @NotNull(message = "questionId is required")
         UUID questionId,
 
-        String answer
+        /** SHORT_TEXT/LONG_TEXT answer text. Ignored for a MULTIPLE_CHOICE question — use
+         *  optionId instead. */
+        String answer,
+
+        /** The selected InternshipApplicationQuestionOption id, for a MULTIPLE_CHOICE question
+         *  only — must belong to that exact question (checked in InternshipApplicationService).
+         *  Ignored for SHORT_TEXT/LONG_TEXT. */
+        UUID optionId
 
 ) {
 }

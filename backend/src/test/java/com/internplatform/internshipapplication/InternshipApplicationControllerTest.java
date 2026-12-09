@@ -87,6 +87,9 @@ class InternshipApplicationControllerTest {
     private InternshipApplicationQuestionRepository questionRepository;
 
     @Autowired
+    private InternshipApplicationQuestionOptionRepository optionRepository;
+
+    @Autowired
     private InternshipApplicationAnswerRepository answerRepository;
 
     @Autowired
@@ -220,6 +223,28 @@ class InternshipApplicationControllerTest {
         return questionRepository.saveAndFlush(question);
     }
 
+    private InternshipApplicationQuestion createMultipleChoiceQuestion(
+            Internship internship, String text, List<String> optionTexts, boolean required, int order
+    ) {
+        InternshipApplicationQuestion question =
+                createQuestion(internship, text, ApplicationQuestionType.MULTIPLE_CHOICE, required, order);
+        for (int i = 0; i < optionTexts.size(); i++) {
+            InternshipApplicationQuestionOption option = new InternshipApplicationQuestionOption(question.getId());
+            option.setOptionText(optionTexts.get(i));
+            option.setDisplayOrder(i);
+            optionRepository.saveAndFlush(option);
+        }
+        return question;
+    }
+
+    private UUID optionIdFor(InternshipApplicationQuestion question, String optionText) {
+        return optionRepository.findAllByQuestionIdOrderByDisplayOrderAscCreatedAtAsc(question.getId()).stream()
+                .filter(option -> option.getOptionText().equals(optionText))
+                .findFirst()
+                .orElseThrow()
+                .getId();
+    }
+
     private RequestPostProcessor asUser(User user) {
         Consumer<Jwt.Builder> claims = builder -> builder
                 .subject(user.getId().toString())
@@ -268,6 +293,26 @@ class InternshipApplicationControllerTest {
         body.put("questionType", type.name());
         body.put("required", required);
         body.put("displayOrder", order);
+        return body;
+    }
+
+    private Map<String, Object> multipleChoiceQuestionBody(
+            String text, List<String> options, boolean required, int order
+    ) {
+        Map<String, Object> body = questionBody(text, ApplicationQuestionType.MULTIPLE_CHOICE, required, order);
+        body.put("options", options);
+        return body;
+    }
+
+    /** Mirrors answersBody's shape but for a selected option id rather than free text. */
+    private Map<String, Object> optionAnswerBody(UUID questionId, UUID optionId) {
+        Map<String, Object> body = new HashMap<>();
+        List<Map<String, Object>> answers = new ArrayList<>();
+        Map<String, Object> answer = new HashMap<>();
+        answer.put("questionId", questionId.toString());
+        answer.put("optionId", optionId.toString());
+        answers.add(answer);
+        body.put("answers", answers);
         return body;
     }
 
@@ -627,6 +672,138 @@ class InternshipApplicationControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    // ===== University/major eligibility restrictions (V48). Unlike the academic-year check
+    // above, these are never folded into a 404 — the internship is a real, visible internship
+    // the student is simply not eligible for, so submission gets a clear, descriptive 403
+    // explaining why (and what profile field to add, when that's the actual blocker). Not a
+    // PATH Plus feature — applies identically to any intern regardless of subscription. =====
+
+    @Test
+    void universityRestrictedInternshipRejectsNonMatchingUniversity() throws Exception {
+        // createCompletedInternProfile sets institutionName to "Cairo University".
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        internship.setAllowedUniversities(new HashSet<>(Set.of("Ain Shams University")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void universityRestrictedInternshipAllowsMatchingUniversityCaseInsensitively() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        internship.setAllowedUniversities(new HashSet<>(Set.of("cairo university", "Ain Shams University")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void majorRestrictedInternshipRejectsNonMatchingMajor() throws Exception {
+        // createCompletedInternProfile sets major to "Computer Science".
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        internship.setAllowedMajors(new HashSet<>(Set.of("Mechanical Engineering")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void majorRestrictedInternshipAllowsMatchingMajor() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        internship.setAllowedMajors(new HashSet<>(Set.of("Computer Science")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isCreated());
+    }
+
+    /** Both restrictions configured together: the student must satisfy BOTH, not either. */
+    @Test
+    void combinedUniversityAndMajorRestrictionRequiresBothToBeSatisfied() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        // University matches ("Cairo University"), major does not ("Computer Science" is set,
+        // not "Mechanical Engineering") — must still be rejected.
+        internship.setAllowedUniversities(new HashSet<>(Set.of("Cairo University")));
+        internship.setAllowedMajors(new HashSet<>(Set.of("Mechanical Engineering")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isForbidden());
+    }
+
+    /** The exact wording distinguishing "missing profile info" from "doesn't match" is unit
+     *  tested directly in InternshipEligibilityTest (not reachable via the HTTP response body —
+     *  this backend doesn't serialize ResponseStatusException reasons to the client by default,
+     *  same as every other custom-message rejection in this file); here we only confirm the
+     *  gate itself still rejects when the profile field is missing. */
+    @Test
+    void missingInstitutionNameRejectedWhenUniversityRestricted() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        profile.setInstitutionName(null);
+        internProfileRepository.saveAndFlush(profile);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        internship.setAllowedUniversities(new HashSet<>(Set.of("Cairo University")));
+        internshipRepository.saveAndFlush(internship);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isForbidden());
+    }
+
+    /** Editing restrictions onto an internship after an application already exists must never
+     *  retroactively invalidate it — the application row and its APPLIED status are untouched. */
+    @Test
+    void addingRestrictionsAfterTheFactDoesNotRetroactivelyInvalidateAnExistingApplication() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isCreated());
+
+        // Company now restricts the internship to a university this student does NOT attend.
+        internship.setAllowedUniversities(new HashSet<>(Set.of("Ain Shams University")));
+        internshipRepository.saveAndFlush(internship);
+
+        List<InternshipApplication> all = applicationRepository.findAll();
+        assertThat(all).hasSize(1);
+        assertThat(all.get(0).getStatus()).isEqualTo(ApplicationStatus.APPLIED);
+    }
+
     // 12. invalid LinkedIn URL -> rejected
     @Test
     void invalidLinkedinUrlRejected() throws Exception {
@@ -956,7 +1133,7 @@ class InternshipApplicationControllerTest {
 
         Map<String, Object> body = new HashMap<>();
         body.put("questionText", "Why?");
-        body.put("questionType", "MULTIPLE_CHOICE");
+        body.put("questionType", "SINGLE_CHOICE");
         body.put("required", true);
         body.put("displayOrder", 0);
 
@@ -977,6 +1154,143 @@ class InternshipApplicationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(toJson(questionBody("Why?", ApplicationQuestionType.SHORT_TEXT, true, -1))))
                 .andExpect(status().isBadRequest());
+    }
+
+    // ===== MULTIPLE CHOICE QUESTIONS (company CRUD) =====
+
+    @Test
+    void ownerCreatesMultipleChoiceQuestionWithOptions() throws Exception {
+        Internship internship = createOpenInternalInternship();
+
+        mockMvc.perform(post(companyQuestionsUrl(internship.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(multipleChoiceQuestionBody(
+                                "Preferred work mode?", List.of("Remote", "Hybrid", "On-site"), true, 0))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questionType").value("MULTIPLE_CHOICE"))
+                .andExpect(jsonPath("$.options.length()").value(3))
+                .andExpect(jsonPath("$.options[0].optionText").value("Remote"))
+                .andExpect(jsonPath("$.options[1].optionText").value("Hybrid"))
+                .andExpect(jsonPath("$.options[2].optionText").value("On-site"))
+                .andExpect(jsonPath("$.options[0].id").exists());
+    }
+
+    @Test
+    void multipleChoiceQuestionWithFewerThanTwoOptionsRejected() throws Exception {
+        Internship internship = createOpenInternalInternship();
+
+        mockMvc.perform(post(companyQuestionsUrl(internship.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(multipleChoiceQuestionBody("Pick one?", List.of("Only one"), true, 0))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void multipleChoiceQuestionWithMoreThanTenOptionsRejected() throws Exception {
+        Internship internship = createOpenInternalInternship();
+        List<String> elevenOptions = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) {
+            elevenOptions.add("Option " + i);
+        }
+
+        mockMvc.perform(post(companyQuestionsUrl(internship.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(multipleChoiceQuestionBody("Pick one?", elevenOptions, true, 0))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void multipleChoiceQuestionWithNoOptionsRejected() throws Exception {
+        Internship internship = createOpenInternalInternship();
+
+        mockMvc.perform(post(companyQuestionsUrl(internship.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(questionBody("Pick one?", ApplicationQuestionType.MULTIPLE_CHOICE, true, 0))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void multipleChoiceQuestionWithBlankOptionRejected() throws Exception {
+        Internship internship = createOpenInternalInternship();
+
+        mockMvc.perform(post(companyQuestionsUrl(internship.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(multipleChoiceQuestionBody("Pick one?", List.of("Remote", "   "), true, 0))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shortTextQuestionWithOptionsRejected() throws Exception {
+        Internship internship = createOpenInternalInternship();
+        Map<String, Object> body = questionBody("Why this role?", ApplicationQuestionType.SHORT_TEXT, true, 0);
+        body.put("options", List.of("A", "B"));
+
+        mockMvc.perform(post(companyQuestionsUrl(internship.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(body)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void internsCanSeeMultipleChoiceOptionsBeforeApplying() throws Exception {
+        createCompletedInternProfile(internUser);
+        Internship internship = createOpenInternalInternship();
+        createMultipleChoiceQuestion(internship, "Preferred work mode?", List.of("Remote", "Hybrid"), true, 0);
+
+        mockMvc.perform(get(internQuestionsUrl(internship.getId())).with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].options.length()").value(2))
+                .andExpect(jsonPath("$[0].options[0].optionText").value("Remote"));
+    }
+
+    @Test
+    void editingOptionsReplacesThePreviousSetBeforeApplicationsExist() throws Exception {
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question =
+                createMultipleChoiceQuestion(internship, "Pick one?", List.of("A", "B"), true, 0);
+
+        mockMvc.perform(patch(companyQuestionUrl(internship.getId(), question.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("options", List.of("X", "Y", "Z")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.options.length()").value(3))
+                .andExpect(jsonPath("$.options[0].optionText").value("X"));
+    }
+
+    @Test
+    void changingQuestionTypeToMultipleChoiceWithoutOptionsRejected() throws Exception {
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question =
+                createQuestion(internship, "Why this role?", ApplicationQuestionType.SHORT_TEXT, true, 0);
+
+        mockMvc.perform(patch(companyQuestionUrl(internship.getId(), question.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("questionType", "MULTIPLE_CHOICE"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void changingQuestionTypeAwayFromMultipleChoiceClearsItsOptions() throws Exception {
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question =
+                createMultipleChoiceQuestion(internship, "Pick one?", List.of("A", "B"), true, 0);
+
+        mockMvc.perform(patch(companyQuestionUrl(internship.getId(), question.getId()))
+                        .with(asCompany())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("questionType", "SHORT_TEXT"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.options.length()").value(0));
+
+        assertThat(optionRepository.findAllByQuestionIdOrderByDisplayOrderAscCreatedAtAsc(question.getId())).isEmpty();
     }
 
     // ===== FREEZE (after first application exists) =====
@@ -1224,6 +1538,161 @@ class InternshipApplicationControllerTest {
                         .content(toJson(validApplicationBody())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.answers").isEmpty());
+    }
+
+    // ===== MULTIPLE CHOICE ANSWER SUBMISSION =====
+
+    @Test
+    void selectingAValidOptionSucceeds() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question = createMultipleChoiceQuestion(
+                internship, "Preferred work mode?", List.of("Remote", "Hybrid", "On-site"), true, 0);
+        UUID hybridOptionId = optionIdFor(question, "Hybrid");
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(optionAnswerBody(question.getId(), hybridOptionId))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.answers.length()").value(1))
+                .andExpect(jsonPath("$.answers[0].answer").value("Hybrid"))
+                .andExpect(jsonPath("$.answers[0].selectedOptionId").value(hybridOptionId.toString()));
+    }
+
+    @Test
+    void selectingAnOptionFromAnotherQuestionRejected() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question = createMultipleChoiceQuestion(
+                internship, "Preferred work mode?", List.of("Remote", "Hybrid"), true, 0);
+        InternshipApplicationQuestion otherQuestion = createMultipleChoiceQuestion(
+                internship, "Preferred team size?", List.of("Small", "Large"), true, 1);
+        UUID optionFromOtherQuestion = optionIdFor(otherQuestion, "Small");
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(optionAnswerBody(question.getId(), optionFromOtherQuestion))))
+                .andExpect(status().isBadRequest());
+
+        assertThat(applicationRepository.count()).isZero();
+    }
+
+    @Test
+    void selectingAnUnknownOptionIdRejected() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question = createMultipleChoiceQuestion(
+                internship, "Preferred work mode?", List.of("Remote", "Hybrid"), true, 0);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(optionAnswerBody(question.getId(), UUID.randomUUID()))))
+                .andExpect(status().isBadRequest());
+
+        assertThat(applicationRepository.count()).isZero();
+    }
+
+    @Test
+    void requiredMultipleChoiceQuestionWithNoSelectionRejected() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        createMultipleChoiceQuestion(internship, "Preferred work mode?", List.of("Remote", "Hybrid"), true, 0);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isBadRequest());
+
+        assertThat(applicationRepository.count()).isZero();
+    }
+
+    @Test
+    void optionalMultipleChoiceQuestionOmittedSucceeds() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        createMultipleChoiceQuestion(internship, "Preferred work mode?", List.of("Remote", "Hybrid"), false, 0);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(validApplicationBody())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.answers").isEmpty());
+    }
+
+    @Test
+    void multipleChoiceQuestionCoexistsWithShortAndLongTextQuestions() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion mcQuestion = createMultipleChoiceQuestion(
+                internship, "Preferred work mode?", List.of("Remote", "Hybrid"), true, 0);
+        InternshipApplicationQuestion shortQuestion =
+                createQuestion(internship, "Why this role?", ApplicationQuestionType.SHORT_TEXT, true, 1);
+        InternshipApplicationQuestion longQuestion =
+                createQuestion(internship, "Tell us about yourself", ApplicationQuestionType.LONG_TEXT, true, 2);
+        UUID remoteOptionId = optionIdFor(mcQuestion, "Remote");
+
+        Map<String, Object> body = new HashMap<>();
+        List<Map<String, Object>> answers = new ArrayList<>();
+        Map<String, Object> mcAnswer = new HashMap<>();
+        mcAnswer.put("questionId", mcQuestion.getId().toString());
+        mcAnswer.put("optionId", remoteOptionId.toString());
+        answers.add(mcAnswer);
+        Map<String, Object> shortAnswer = new HashMap<>();
+        shortAnswer.put("questionId", shortQuestion.getId().toString());
+        shortAnswer.put("answer", "Because I love backend engineering.");
+        answers.add(shortAnswer);
+        Map<String, Object> longAnswer = new HashMap<>();
+        longAnswer.put("questionId", longQuestion.getId().toString());
+        longAnswer.put("answer", "I am a student passionate about software.");
+        answers.add(longAnswer);
+        body.put("answers", answers);
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.answers.length()").value(3))
+                .andExpect(jsonPath("$.answers[0].answer").value("Remote"))
+                .andExpect(jsonPath("$.answers[1].answer").value("Because I love backend engineering."))
+                .andExpect(jsonPath("$.answers[2].answer").value("I am a student passionate about software."));
+    }
+
+    @Test
+    void mutatingTheLiveOptionTextAfterSubmissionDoesNotChangeTheAnswerSnapshot() throws Exception {
+        InternProfile profile = createCompletedInternProfile(internUser);
+        attachCv(profile, pdfBytes("resume-a"), "resume.pdf");
+        Internship internship = createOpenInternalInternship();
+        InternshipApplicationQuestion question = createMultipleChoiceQuestion(
+                internship, "Preferred work mode?", List.of("Remote", "Hybrid"), true, 0);
+        UUID remoteOptionId = optionIdFor(question, "Remote");
+
+        mockMvc.perform(post(applyUrl(internship.getId()))
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(optionAnswerBody(question.getId(), remoteOptionId))))
+                .andExpect(status().isCreated());
+
+        InternshipApplicationQuestionOption liveOption = optionRepository.findById(remoteOptionId).orElseThrow();
+        liveOption.setOptionText("Mutated option text");
+        optionRepository.saveAndFlush(liveOption);
+
+        InternshipApplicationAnswer storedAnswer =
+                answerRepository.findAllByApplicationIdOrderByDisplayOrderSnapshotAsc(
+                                applicationRepository.findAll().get(0).getId())
+                        .get(0);
+        assertThat(storedAnswer.getAnswerText()).isEqualTo("Remote");
     }
 
     // ===== SNAPSHOT (questions/answers) =====

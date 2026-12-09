@@ -8,6 +8,10 @@ public record InternshipApplicationAnswerResponse(
         ApplicationQuestionType questionType,
         boolean required,
         int displayOrder,
-        String answer
+        String answer,
+        /** The selected option's id, for a MULTIPLE_CHOICE answer only — lets a reviewing UI
+         *  highlight the exact chosen option rather than matching on `answer` text alone.
+         *  Always null for SHORT_TEXT/LONG_TEXT. */
+        UUID selectedOptionId
 ) {
 }

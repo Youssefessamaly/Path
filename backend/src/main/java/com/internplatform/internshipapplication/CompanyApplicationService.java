@@ -163,7 +163,8 @@ public class CompanyApplicationService {
                                 answer.getQuestionTypeSnapshot(),
                                 answer.isRequiredSnapshot(),
                                 answer.getDisplayOrderSnapshot(),
-                                answer.getAnswerText()
+                                answer.getAnswerText(),
+                                answer.getSelectedOptionId()
                         ))
                         .toList();
 

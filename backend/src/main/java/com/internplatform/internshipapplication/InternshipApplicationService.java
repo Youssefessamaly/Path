@@ -10,6 +10,7 @@ import com.internplatform.internprofile.InternProfileRepository;
 import com.internplatform.internship.AcademicYearEligibility;
 import com.internplatform.internship.ApplicationMethod;
 import com.internplatform.internship.Internship;
+import com.internplatform.internship.InternshipEligibility;
 import com.internplatform.internship.InternshipRepository;
 import com.internplatform.internship.InternshipStatus;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,10 +26,12 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -44,6 +47,7 @@ public class InternshipApplicationService {
 
     private final InternshipApplicationRepository applicationRepository;
     private final InternshipApplicationQuestionRepository questionRepository;
+    private final InternshipApplicationQuestionOptionRepository optionRepository;
     private final InternshipApplicationAnswerRepository answerRepository;
     private final InternProfileRepository internProfileRepository;
     private final InternshipRepository internshipRepository;
@@ -54,6 +58,7 @@ public class InternshipApplicationService {
     public InternshipApplicationService(
             InternshipApplicationRepository applicationRepository,
             InternshipApplicationQuestionRepository questionRepository,
+            InternshipApplicationQuestionOptionRepository optionRepository,
             InternshipApplicationAnswerRepository answerRepository,
             InternProfileRepository internProfileRepository,
             InternshipRepository internshipRepository,
@@ -63,6 +68,7 @@ public class InternshipApplicationService {
     ) {
         this.applicationRepository = applicationRepository;
         this.questionRepository = questionRepository;
+        this.optionRepository = optionRepository;
         this.answerRepository = answerRepository;
         this.internProfileRepository = internProfileRepository;
         this.internshipRepository = internshipRepository;
@@ -84,6 +90,14 @@ public class InternshipApplicationService {
         // decide whether to show this form at all or just open externalApplicationUrl.
         if (internship.getApplicationMethod() == ApplicationMethod.EXTERNAL) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, EXTERNAL_APPLICATION_METHOD_MESSAGE);
+        }
+
+        // University/major restrictions (V48) are deliberately NOT folded into the generic
+        // 404 above — unlike academic-year eligibility, the internship stays visible/browsable
+        // to an ineligible student, so submission must explain clearly why it was rejected.
+        InternshipEligibility.Result eligibility = InternshipEligibility.evaluate(internship, profile);
+        if (!eligibility.eligible()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, eligibility.reason());
         }
 
         if (profile.getCvStorageKey() == null) {
@@ -163,8 +177,16 @@ public class InternshipApplicationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, EXTERNAL_APPLICATION_METHOD_MESSAGE);
         }
 
-        return questionRepository.findAllByInternshipIdOrderByDisplayOrderAscCreatedAtAsc(internship.getId()).stream()
-                .map(this::toQuestionResponse)
+        List<InternshipApplicationQuestion> questions =
+                questionRepository.findAllByInternshipIdOrderByDisplayOrderAscCreatedAtAsc(internship.getId());
+        List<UUID> questionIds = questions.stream().map(InternshipApplicationQuestion::getId).toList();
+        Map<UUID, List<InternshipApplicationQuestionOption>> optionsByQuestionId =
+                optionRepository.findAllByQuestionIdInOrderByDisplayOrderAscCreatedAtAsc(questionIds).stream()
+                        .collect(Collectors.groupingBy(InternshipApplicationQuestionOption::getQuestionId));
+
+        return questions.stream()
+                .map(question -> toQuestionResponse(
+                        question, optionsByQuestionId.getOrDefault(question.getId(), List.of())))
                 .toList();
     }
 
@@ -232,10 +254,19 @@ public class InternshipApplicationService {
         Map<UUID, InternshipApplicationQuestion> questionsById = questions.stream()
                 .collect(Collectors.toMap(InternshipApplicationQuestion::getId, question -> question));
 
+        List<UUID> multipleChoiceQuestionIds = questions.stream()
+                .filter(question -> question.getQuestionType() == ApplicationQuestionType.MULTIPLE_CHOICE)
+                .map(InternshipApplicationQuestion::getId)
+                .toList();
+        Map<UUID, List<InternshipApplicationQuestionOption>> optionsByQuestionId =
+                optionRepository.findAllByQuestionIdInOrderByDisplayOrderAscCreatedAtAsc(multipleChoiceQuestionIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(InternshipApplicationQuestionOption::getQuestionId));
+
         List<InternshipApplicationAnswerRequest> safeSubmitted =
                 submittedAnswers != null ? submittedAnswers : List.of();
 
-        Map<UUID, String> trimmedAnswersByQuestionId = new HashMap<>();
+        Map<UUID, ValidatedAnswer> validatedByQuestionId = new HashMap<>();
         Set<UUID> seenQuestionIds = new HashSet<>();
 
         for (InternshipApplicationAnswerRequest submitted : safeSubmitted) {
@@ -251,6 +282,33 @@ public class InternshipApplicationService {
                         HttpStatus.BAD_REQUEST, "Duplicate answer submitted for the same question");
             }
 
+            if (question.getQuestionType() == ApplicationQuestionType.MULTIPLE_CHOICE) {
+                if (submitted.optionId() == null) {
+                    // No option selected — treated exactly like an omitted/blank text answer
+                    // below (required-question check still applies).
+                    continue;
+                }
+
+                InternshipApplicationQuestionOption selected = optionsByQuestionId
+                        .getOrDefault(questionId, List.of()).stream()
+                        .filter(option -> option.getId().equals(submitted.optionId()))
+                        .findFirst()
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Selected option does not belong to question: " + question.getQuestionText()));
+
+                validatedByQuestionId.put(questionId, new ValidatedAnswer(
+                        question.getId(),
+                        question.getQuestionText(),
+                        question.getQuestionType(),
+                        question.isRequired(),
+                        question.getDisplayOrder(),
+                        selected.getOptionText(),
+                        selected.getId()
+                ));
+                continue;
+            }
+
             String trimmed = submitted.answer() != null ? submitted.answer().trim() : "";
             int maxLength = question.getQuestionType() == ApplicationQuestionType.SHORT_TEXT
                     ? MAX_SHORT_TEXT_ANSWER_LENGTH
@@ -263,35 +321,32 @@ public class InternshipApplicationService {
                 );
             }
 
-            trimmedAnswersByQuestionId.put(questionId, trimmed);
-        }
-
-        List<ValidatedAnswer> validated = new ArrayList<>();
-
-        for (InternshipApplicationQuestion question : questions) {
-            String answerText = trimmedAnswersByQuestionId.get(question.getId());
-            boolean answered = answerText != null && !answerText.isEmpty();
-
-            if (question.isRequired() && !answered) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Please answer the required question: " + question.getQuestionText()
-                );
-            }
-
-            if (answered) {
-                validated.add(new ValidatedAnswer(
+            if (!trimmed.isEmpty()) {
+                validatedByQuestionId.put(questionId, new ValidatedAnswer(
                         question.getId(),
                         question.getQuestionText(),
                         question.getQuestionType(),
                         question.isRequired(),
                         question.getDisplayOrder(),
-                        answerText
+                        trimmed,
+                        null
                 ));
             }
         }
 
-        return validated;
+        for (InternshipApplicationQuestion question : questions) {
+            if (question.isRequired() && !validatedByQuestionId.containsKey(question.getId())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Please answer the required question: " + question.getQuestionText()
+                );
+            }
+        }
+
+        return questions.stream()
+                .map(question -> validatedByQuestionId.get(question.getId()))
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private InternshipApplicationAnswer toAnswerEntity(UUID applicationId, ValidatedAnswer answer) {
@@ -301,6 +356,7 @@ public class InternshipApplicationService {
         entity.setRequiredSnapshot(answer.required());
         entity.setDisplayOrderSnapshot(answer.displayOrder());
         entity.setAnswerText(answer.answerText());
+        entity.setSelectedOptionId(answer.selectedOptionId());
         return entity;
     }
 
@@ -368,12 +424,21 @@ public class InternshipApplicationService {
                         answer.getQuestionTypeSnapshot(),
                         answer.isRequiredSnapshot(),
                         answer.getDisplayOrderSnapshot(),
-                        answer.getAnswerText()
+                        answer.getAnswerText(),
+                        answer.getSelectedOptionId()
                 ))
                 .toList();
     }
 
-    private InternshipApplicationQuestionResponse toQuestionResponse(InternshipApplicationQuestion question) {
+    private InternshipApplicationQuestionResponse toQuestionResponse(
+            InternshipApplicationQuestion question, List<InternshipApplicationQuestionOption> options
+    ) {
+        List<InternshipApplicationQuestionOptionResponse> optionResponses = options.stream()
+                .sorted(Comparator.comparingInt(InternshipApplicationQuestionOption::getDisplayOrder))
+                .map(option -> new InternshipApplicationQuestionOptionResponse(
+                        option.getId(), option.getOptionText(), option.getDisplayOrder()))
+                .toList();
+
         return new InternshipApplicationQuestionResponse(
                 question.getId(),
                 question.getInternshipId(),
@@ -381,6 +446,7 @@ public class InternshipApplicationService {
                 question.getQuestionType(),
                 question.isRequired(),
                 question.getDisplayOrder(),
+                optionResponses,
                 question.getCreatedAt(),
                 question.getUpdatedAt()
         );
@@ -418,7 +484,8 @@ public class InternshipApplicationService {
             ApplicationQuestionType questionType,
             boolean required,
             int displayOrder,
-            String answerText
+            String answerText,
+            UUID selectedOptionId
     ) {
     }
 }

@@ -752,6 +752,30 @@ class InternProfileControllerTest {
     }
 
     @Test
+    void uploadingCvDetectsACustomNonStandardSkillJustLikeACatalogOne() throws Exception {
+        patchProfile(Map.of("firstName", "Amina"));
+
+        // A "custom" skill (e.g. "Workday") created via POST /intern/skills is deliberately
+        // excluded only from the general browse/suggestions catalog (see
+        // InternProfileService#getSkillCatalog) — CV detection scans ALL skills
+        // (findAllByOrderByNameAsc), so it must be detectable exactly like a standard one.
+        String customSkillName = "Workday " + UUID.randomUUID();
+        mockMvc.perform(post("/api/v1/intern/skills")
+                        .with(asIntern())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("name", customSkillName))))
+                .andExpect(status().isOk());
+
+        byte[] pdf = createPdfWithLines("Hands-on experience with " + customSkillName + " administration.");
+
+        mockMvc.perform(multipart(HttpMethod.POST, "/api/v1/intern/profile/cv")
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", pdf))
+                        .with(asIntern()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.detectedSkills[*].name", hasItem(customSkillName)));
+    }
+
+    @Test
     void uploadingCvWithJavaScriptDoesNotFalselyDetectJava() throws Exception {
         patchProfile(Map.of("firstName", "Amina"));
 

@@ -48,6 +48,12 @@ public class InternshipApplicationAnswer {
     @Column(name = "answer_text", nullable = false)
     private String answerText;
 
+    /** Set only for a MULTIPLE_CHOICE answer — which option was selected, in addition to
+     *  answerText already holding that option's own text snapshot. Null for SHORT_TEXT/
+     *  LONG_TEXT answers (including every historical row, which predates this column). */
+    @Column(name = "selected_option_id")
+    private UUID selectedOptionId;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -117,6 +123,14 @@ public class InternshipApplicationAnswer {
 
     public void setAnswerText(String answerText) {
         this.answerText = answerText;
+    }
+
+    public UUID getSelectedOptionId() {
+        return selectedOptionId;
+    }
+
+    public void setSelectedOptionId(UUID selectedOptionId) {
+        this.selectedOptionId = selectedOptionId;
     }
 
     public OffsetDateTime getCreatedAt() {

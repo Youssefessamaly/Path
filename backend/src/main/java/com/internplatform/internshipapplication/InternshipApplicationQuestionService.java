@@ -11,8 +11,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Company-owned CRUD for an INTERNAL internship's custom application questions. Questions are
@@ -23,18 +27,24 @@ import java.util.UUID;
 @Service
 public class InternshipApplicationQuestionService {
 
+    private static final int MIN_MULTIPLE_CHOICE_OPTIONS = 2;
+    private static final int MAX_MULTIPLE_CHOICE_OPTIONS = 10;
+
     private final InternshipApplicationQuestionRepository questionRepository;
+    private final InternshipApplicationQuestionOptionRepository optionRepository;
     private final InternshipRepository internshipRepository;
     private final CompanyAccessResolver companyAccessResolver;
     private final InternshipApplicationRepository applicationRepository;
 
     public InternshipApplicationQuestionService(
             InternshipApplicationQuestionRepository questionRepository,
+            InternshipApplicationQuestionOptionRepository optionRepository,
             InternshipRepository internshipRepository,
             CompanyAccessResolver companyAccessResolver,
             InternshipApplicationRepository applicationRepository
     ) {
         this.questionRepository = questionRepository;
+        this.optionRepository = optionRepository;
         this.internshipRepository = internshipRepository;
         this.companyAccessResolver = companyAccessResolver;
         this.applicationRepository = applicationRepository;
@@ -50,6 +60,8 @@ public class InternshipApplicationQuestionService {
         requireInternalApplicationMethod(internship);
         requireNotFrozen(internship.getId());
 
+        List<String> normalizedOptions = normalizeOptionsForType(request.questionType(), request.options());
+
         InternshipApplicationQuestion question = new InternshipApplicationQuestion(internship.getId());
         question.setQuestionText(request.questionText().trim());
         question.setQuestionType(request.questionType());
@@ -57,7 +69,8 @@ public class InternshipApplicationQuestionService {
         question.setDisplayOrder(request.displayOrder());
 
         InternshipApplicationQuestion saved = questionRepository.saveAndFlush(question);
-        return toResponse(saved);
+        List<InternshipApplicationQuestionOption> savedOptions = saveOptions(saved.getId(), normalizedOptions);
+        return toResponse(saved, savedOptions);
     }
 
     @Transactional(readOnly = true)
@@ -65,9 +78,8 @@ public class InternshipApplicationQuestionService {
         CompanyProfile profile = findCompanyProfileOrInternshipNotFound(userId);
         Internship internship = findOwnedInternshipOrThrow(internshipId, profile);
 
-        return questionRepository.findAllByInternshipIdOrderByDisplayOrderAscCreatedAtAsc(internship.getId()).stream()
-                .map(this::toResponse)
-                .toList();
+        return toResponsesWithOptions(
+                questionRepository.findAllByInternshipIdOrderByDisplayOrderAscCreatedAtAsc(internship.getId()));
     }
 
     @Transactional
@@ -88,6 +100,13 @@ public class InternshipApplicationQuestionService {
             question.setQuestionText(trimmed);
         }
 
+        // The FINAL type (possibly unchanged) governs how `options` below is interpreted —
+        // computed before either is applied, same pattern InternshipService uses for
+        // applicationMethod + externalApplicationUrl.
+        ApplicationQuestionType finalType =
+                request.questionType() != null ? request.questionType() : question.getQuestionType();
+        boolean typeChanging = request.questionType() != null && request.questionType() != question.getQuestionType();
+
         if (request.questionType() != null) {
             question.setQuestionType(request.questionType());
         }
@@ -101,7 +120,27 @@ public class InternshipApplicationQuestionService {
         }
 
         InternshipApplicationQuestion saved = questionRepository.saveAndFlush(question);
-        return toResponse(saved);
+
+        List<InternshipApplicationQuestionOption> savedOptions;
+        if (finalType != ApplicationQuestionType.MULTIPLE_CHOICE) {
+            // A question that isn't (or no longer is) MULTIPLE_CHOICE never has options —
+            // clear any left over from before a type change, regardless of whether `options`
+            // was also sent in this same request.
+            optionRepository.deleteAllByQuestionId(saved.getId());
+            savedOptions = List.of();
+        } else if (request.options() != null) {
+            savedOptions = replaceOptions(saved.getId(), normalizeOptionsForType(finalType, request.options()));
+        } else if (typeChanging) {
+            // Changing a SHORT_TEXT/LONG_TEXT question into MULTIPLE_CHOICE with no options
+            // supplied has nothing to fall back to — unlike an in-place MULTIPLE_CHOICE edit,
+            // there is no existing option set to keep unchanged.
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Options are required when changing a question to multiple choice");
+        } else {
+            savedOptions = optionRepository.findAllByQuestionIdOrderByDisplayOrderAscCreatedAtAsc(saved.getId());
+        }
+
+        return toResponse(saved, savedOptions);
     }
 
     @Transactional
@@ -156,7 +195,89 @@ public class InternshipApplicationQuestionService {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Internship not found");
     }
 
-    private InternshipApplicationQuestionResponse toResponse(InternshipApplicationQuestion question) {
+    /**
+     * Validates and trims a candidate option list against the question's (possibly
+     * newly-requested) type. MULTIPLE_CHOICE requires 2-10 non-blank options; every other type
+     * must have none at all — a caller sending options for a text question is almost certainly
+     * a client bug, so this is rejected clearly rather than silently ignored.
+     */
+    private List<String> normalizeOptionsForType(ApplicationQuestionType type, List<String> rawOptions) {
+        if (type != ApplicationQuestionType.MULTIPLE_CHOICE) {
+            if (rawOptions != null && !rawOptions.isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Only a multiple-choice question may have answer options");
+            }
+            return List.of();
+        }
+
+        if (rawOptions == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "A multiple-choice question requires between 2 and 10 options");
+        }
+
+        List<String> trimmed = new ArrayList<>();
+        for (String rawOption : rawOptions) {
+            String option = rawOption == null ? "" : rawOption.trim();
+            if (option.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Answer options cannot be blank");
+            }
+            trimmed.add(option);
+        }
+
+        if (trimmed.size() < MIN_MULTIPLE_CHOICE_OPTIONS || trimmed.size() > MAX_MULTIPLE_CHOICE_OPTIONS) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A multiple-choice question requires between "
+                            + MIN_MULTIPLE_CHOICE_OPTIONS + " and " + MAX_MULTIPLE_CHOICE_OPTIONS + " options");
+        }
+
+        return trimmed;
+    }
+
+    private List<InternshipApplicationQuestionOption> saveOptions(UUID questionId, List<String> optionTexts) {
+        List<InternshipApplicationQuestionOption> options = new ArrayList<>();
+        for (int index = 0; index < optionTexts.size(); index++) {
+            InternshipApplicationQuestionOption option = new InternshipApplicationQuestionOption(questionId);
+            option.setOptionText(optionTexts.get(index));
+            option.setDisplayOrder(index);
+            options.add(option);
+        }
+        return optionRepository.saveAll(options);
+    }
+
+    /** Full replacement, same semantics as targetMajors/skillIds elsewhere: the old option set
+     *  (and with it, each option's id) is discarded entirely in favor of the new one. Safe to
+     *  do here specifically because this only ever runs before the internship's first
+     *  application (see requireNotFrozen) — no answer snapshot can reference an option id that
+     *  this could invalidate. */
+    private List<InternshipApplicationQuestionOption> replaceOptions(UUID questionId, List<String> optionTexts) {
+        optionRepository.deleteAllByQuestionId(questionId);
+        return saveOptions(questionId, optionTexts);
+    }
+
+    private List<InternshipApplicationQuestionResponse> toResponsesWithOptions(
+            List<InternshipApplicationQuestion> questions
+    ) {
+        List<UUID> questionIds = questions.stream().map(InternshipApplicationQuestion::getId).toList();
+        Map<UUID, List<InternshipApplicationQuestionOption>> optionsByQuestionId =
+                optionRepository.findAllByQuestionIdInOrderByDisplayOrderAscCreatedAtAsc(questionIds).stream()
+                        .collect(Collectors.groupingBy(InternshipApplicationQuestionOption::getQuestionId));
+
+        return questions.stream()
+                .map(question -> toResponse(
+                        question, optionsByQuestionId.getOrDefault(question.getId(), List.of())))
+                .toList();
+    }
+
+    private InternshipApplicationQuestionResponse toResponse(
+            InternshipApplicationQuestion question, List<InternshipApplicationQuestionOption> options
+    ) {
+        List<InternshipApplicationQuestionOptionResponse> optionResponses = options.stream()
+                .sorted(Comparator.comparingInt(InternshipApplicationQuestionOption::getDisplayOrder))
+                .map(option -> new InternshipApplicationQuestionOptionResponse(
+                        option.getId(), option.getOptionText(), option.getDisplayOrder()))
+                .toList();
+
         return new InternshipApplicationQuestionResponse(
                 question.getId(),
                 question.getInternshipId(),
@@ -164,6 +285,7 @@ public class InternshipApplicationQuestionService {
                 question.getQuestionType(),
                 question.isRequired(),
                 question.getDisplayOrder(),
+                optionResponses,
                 question.getCreatedAt(),
                 question.getUpdatedAt()
         );
