@@ -40,6 +40,8 @@ export function OptionalPhotoStep({ role }: Props) {
     } catch { setError('We could not load your profile. Try again.'); }
     finally { setLoading(false); }
   }, [company, token]);
+  // load only updates state after the asynchronous profile request settles.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   const finish = async () => {

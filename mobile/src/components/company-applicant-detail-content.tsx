@@ -1,3 +1,4 @@
+import { ModerationActions } from '@/components/moderation-actions';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
@@ -99,7 +100,7 @@ export function CompanyApplicantDetailContent({ internshipId, applicationId }: {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
-        style={{ backgroundColor: PathoraColors.paper }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        style={{ backgroundColor: PathoraColors.paper }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <PathoraDetailHeader horizontalInset={24} onBack={() => router.back()} eyebrow="CANDIDATE REVIEW" title="Application details" subtitle="Review the candidate and their submission." />
 
         <View style={styles.profileCard}>
@@ -115,6 +116,8 @@ export function CompanyApplicantDetailContent({ internshipId, applicationId }: {
             <Text style={styles.dateText}>Applied {formatDisplayDate(application.appliedAt)}</Text>
           </View>
         </View>
+
+        {token && <ModerationActions token={token} role="company" contextId={applicationId} onHidden={() => { setNotFound(true); setApplication(null); router.back(); }} />}
 
         <ApplicationDetailCard label="Academic background">
           {applicant?.institutionName && <ApplicationDetailText>{applicant.institutionName}</ApplicationDetailText>}

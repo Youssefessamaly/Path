@@ -13,6 +13,7 @@ const NAV_SECTIONS: { label: string; to: string }[][] = [
   ],
   [
     { label: 'Reports & Moderation', to: '/moderation' },
+    { label: 'Content Moderation', to: '/content-moderation' },
     { label: 'PATH Connect Reports', to: '/path-connect-reports' },
     { label: 'Analytics', to: '/analytics' },
     { label: 'Audit Log', to: '/audit-log' },

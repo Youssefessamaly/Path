@@ -13,6 +13,7 @@ import { CompanyRequestsPage } from './pages/CompanyRequestsPage'
 import { InternshipDetailPage } from './pages/InternshipDetailPage'
 import { InternshipsPage } from './pages/InternshipsPage'
 import { LoginPage } from './pages/LoginPage'
+import { ContentModerationPage } from './pages/ContentModerationPage'
 import { ModerationPage } from './pages/ModerationPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { PathConnectReportsPage } from './pages/PathConnectReportsPage'
@@ -31,6 +32,7 @@ import { UsersPage } from './pages/UsersPage'
  *   /requests, /requests/:id       protected — the PENDING company-request review queue (unchanged)
  *   /analytics                     protected — platform analytics + CSV export
  *   /moderation                    protected — admin-raised moderation flags
+ *   /content-moderation            protected — end-user-submitted reports on listings/accounts
  *   /path-connect-reports          protected — real end-user reports on PATH Connect representatives
  *   /audit-log                     protected — sensitive admin action history
  *   /settings                      protected — admin profile, logout, read-only platform config
@@ -60,9 +62,10 @@ function App() {
           <Route path="/applications" element={<ApplicationsPage />} />
           <Route path="/applications/:applicationId" element={<ApplicationDetailPage />} />
           <Route path="/requests" element={<CompanyRequestsPage />} />
+          <Route path="/moderation" element={<ModerationPage />} />
+          <Route path="/content-moderation" element={<ContentModerationPage />} />
           <Route path="/requests/:companyId" element={<CompanyRequestDetailPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
-          <Route path="/moderation" element={<ModerationPage />} />
           <Route path="/path-connect-reports" element={<PathConnectReportsPage />} />
           <Route path="/audit-log" element={<AuditLogPage />} />
           <Route path="/settings" element={<SettingsPage />} />

@@ -100,7 +100,7 @@ public class CandidateService {
      *  match and collapses to 404 — the same not-found-not-forbidden pattern
      *  CompanyApplicationService already uses. */
     private InternshipApplication findOwnedApplicationOrThrow(UUID applicationId, UUID companyProfileId) {
-        InternshipApplication application = applicationRepository.findById(applicationId)
+        InternshipApplication application = applicationRepository.findVisibleById(applicationId)
                 .orElseThrow(this::applicationNotFound);
         internshipRepository.findByIdAndCompanyProfileId(application.getInternshipId(), companyProfileId)
                 .orElseThrow(this::applicationNotFound);

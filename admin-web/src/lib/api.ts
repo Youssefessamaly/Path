@@ -617,3 +617,20 @@ export type AdminSettings = {
 export function getSettings(): Promise<AdminSettings> {
   return request<AdminSettings>('GET', '/admin/settings')
 }
+
+// ===== Content moderation (end-user reports — distinct from admin-raised ModerationFlag above) =====
+
+export type ModerationStatus = 'PENDING' | 'DISMISSED' | 'ACTIONED'
+export type ModerationDecision = 'DISMISS' | 'REMOVE_LISTING' | 'SUSPEND_TARGET'
+export type ModerationReport = {
+  id: string; targetType: 'INTERNSHIP' | 'COMPANY' | 'APPLICANT'; targetId: string;
+  internshipId: string | null; targetName: string | null; listingDescription: string | null;
+  reason: string; details: string; status: ModerationStatus; resolution: ModerationDecision | null;
+  createdAt: string; reviewedAt: string | null;
+}
+export function getModerationReports(status: ModerationStatus, offset: number): Promise<ModerationReport[]> {
+  return request('GET', `/admin/moderation/reports?status=${status}&offset=${offset}`)
+}
+export function decideModerationReport(id: string, decision: ModerationDecision): Promise<void> {
+  return request('PATCH', `/admin/moderation/reports/${id}`, { decision })
+}

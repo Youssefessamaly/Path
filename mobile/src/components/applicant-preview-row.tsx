@@ -7,8 +7,6 @@ import type { CompanyApplicationStatus } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/date';
 import { initialsForName } from '@/lib/initials';
 
-const AVATAR_TINTS = [PathoraColors.teal600, PathoraColors.amber500] as const;
-
 export type ApplicantPreviewRowProps = {
   applicantName: string | null;
   applicantPhotoUrl?: string | null;
@@ -16,8 +14,7 @@ export type ApplicantPreviewRowProps = {
   internshipTitle: string;
   appliedAt: string;
   status: CompanyApplicationStatus;
-  /** Cycles the avatar's fill color for visual variety across a list — purely decorative,
-   *  carries no status meaning (unlike the status badge). */
+  /** Retained for compatibility with existing callers. */
   tintIndex?: number;
   onPress: () => void;
 };
@@ -33,11 +30,8 @@ export function ApplicantPreviewRow({
   internshipTitle,
   appliedAt,
   status,
-  tintIndex = 0,
   onPress,
 }: ApplicantPreviewRowProps) {
-  const avatarColor = AVATAR_TINTS[tintIndex % AVATAR_TINTS.length];
-
   return (
     <Pressable
       onPress={onPress}
