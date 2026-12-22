@@ -79,6 +79,13 @@ app:
       # app could be replayed against PATH's backend. See ApplePurchaseConfirmationService
       # and AppleNotificationProcessor.
       bundle-id: ${SUBSCRIPTION_APPLE_BUNDLE_ID:com.youssefessamaly.path}
+      # Must match the auto-renewable subscription product id created in App Store Connect
+      # (mobile/src/hooks/use-path-plus-purchase.ts's PATH_PLUS_PRODUCT_ID). Every Apple-signed
+      # transaction is rejected unless its own productId matches this — otherwise a validly
+      # Apple-signed transaction for some OTHER product in the same app (now or in a future
+      # release that adds one) would grant PATH Plus just as well as a real one. See
+      # ApplePurchaseConfirmationService and AppleNotificationProcessor.
+      product-id: ${SUBSCRIPTION_APPLE_PRODUCT_ID:com.path.plus.monthly}
   ai:
     # Provider-independent AI scaffolding (Stage 5A — see com.internplatform.screening.ai).
     # "disabled" (the default) means no model, no network call, nothing sent anywhere.

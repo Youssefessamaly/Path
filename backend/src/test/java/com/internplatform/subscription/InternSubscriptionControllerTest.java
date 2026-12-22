@@ -147,11 +147,18 @@ class InternSubscriptionControllerTest {
     }
 
     private String signedTransaction(String originalTransactionId, UUID appAccountUserId, String bundleId) throws Exception {
+        return signedTransaction(originalTransactionId, appAccountUserId, bundleId, "com.path.plus.monthly");
+    }
+
+    /** Must match application.yml's app.subscription.apple.product-id default. */
+    private String signedTransaction(
+            String originalTransactionId, UUID appAccountUserId, String bundleId, String productId
+    ) throws Exception {
         long expiresAtMillis = Instant.now().plus(30, ChronoUnit.DAYS).toEpochMilli();
         Map<String, Object> claims = new java.util.HashMap<>(Map.of(
                 "originalTransactionId", originalTransactionId,
                 "transactionId", "txnid-" + UUID.randomUUID(),
-                "productId", "com.path.plus.monthly",
+                "productId", productId,
                 "bundleId", bundleId,
                 "expiresDate", expiresAtMillis,
                 "environment", "Sandbox"
@@ -400,6 +407,24 @@ class InternSubscriptionControllerTest {
         User intern = createUser(Role.INTERN);
         String originalTransactionId = "txn-" + UUID.randomUUID();
         String signedTransaction = signedTransaction(originalTransactionId, intern.getId(), "com.some.other.app");
+
+        mockMvc.perform(post(confirmPurchaseUrl())
+                        .with(asUser(intern))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("signedTransactionInfo", signedTransaction))))
+                .andExpect(status().isBadRequest());
+
+        assertThat(subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId))
+                .isEmpty();
+    }
+
+    @Test
+    void confirmingATransactionForAnUnrelatedProductIsRejected() throws Exception {
+        User intern = createUser(Role.INTERN);
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+        String signedTransaction = signedTransaction(
+                originalTransactionId, intern.getId(), VALID_BUNDLE_ID, "com.some.other.subscription");
 
         mockMvc.perform(post(confirmPurchaseUrl())
                         .with(asUser(intern))

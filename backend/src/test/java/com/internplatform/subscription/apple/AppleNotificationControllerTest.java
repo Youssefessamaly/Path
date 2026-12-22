@@ -152,11 +152,21 @@ class AppleNotificationControllerTest {
             UUID userId, String originalTransactionId, String notificationUUID,
             String notificationType, String subtype, Long gracePeriodExpiresAtMillis, String bundleId
     ) throws Exception {
+        return buildSignedNotification(userId, originalTransactionId, notificationUUID,
+                notificationType, subtype, gracePeriodExpiresAtMillis, bundleId, "com.path.plus.monthly");
+    }
+
+    /** Must match application.yml's app.subscription.apple.product-id default. */
+    private String buildSignedNotification(
+            UUID userId, String originalTransactionId, String notificationUUID,
+            String notificationType, String subtype, Long gracePeriodExpiresAtMillis, String bundleId,
+            String productId
+    ) throws Exception {
         long expiresAtMillis = Instant.now().plus(30, ChronoUnit.DAYS).toEpochMilli();
 
         String transactionJws = sign(Map.of(
                 "originalTransactionId", originalTransactionId,
-                "productId", "com.path.plus.monthly",
+                "productId", productId,
                 "bundleId", bundleId,
                 "expiresDate", expiresAtMillis,
                 "appAccountToken", userId.toString(),
@@ -285,6 +295,22 @@ class AppleNotificationControllerTest {
         String signedPayload = buildSignedNotification(
                 user.getId(), originalTransactionId, UUID.randomUUID().toString(),
                 "SUBSCRIBED", null, null, "com.some.other.app");
+
+        postNotification(signedPayload);
+
+        assertThat(subscriptionRepository
+                .findByPlatformAndOriginalTransactionId(SubscriptionPlatform.APPLE_APP_STORE, originalTransactionId))
+                .isEmpty();
+    }
+
+    @Test
+    void notificationForAnUnrelatedProductIsIgnored() throws Exception {
+        User user = createUser();
+        String originalTransactionId = "txn-" + UUID.randomUUID();
+
+        String signedPayload = buildSignedNotification(
+                user.getId(), originalTransactionId, UUID.randomUUID().toString(),
+                "SUBSCRIBED", null, null, VALID_BUNDLE_ID, "com.some.other.subscription");
 
         postNotification(signedPayload);
 

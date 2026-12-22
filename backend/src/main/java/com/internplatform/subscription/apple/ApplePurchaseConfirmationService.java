@@ -52,19 +52,22 @@ public class ApplePurchaseConfirmationService {
     private final UserSubscriptionRepository subscriptionRepository;
     private final EntitlementService entitlementService;
     private final String expectedBundleId;
+    private final String expectedProductId;
 
     public ApplePurchaseConfirmationService(
             AppleJwsVerifier jwsVerifier,
             PurchaseEventRecorder purchaseEventRecorder,
             UserSubscriptionRepository subscriptionRepository,
             EntitlementService entitlementService,
-            @Value("${app.subscription.apple.bundle-id}") String expectedBundleId
+            @Value("${app.subscription.apple.bundle-id}") String expectedBundleId,
+            @Value("${app.subscription.apple.product-id}") String expectedProductId
     ) {
         this.jwsVerifier = jwsVerifier;
         this.purchaseEventRecorder = purchaseEventRecorder;
         this.subscriptionRepository = subscriptionRepository;
         this.entitlementService = entitlementService;
         this.expectedBundleId = expectedBundleId;
+        this.expectedProductId = expectedProductId;
     }
 
     @Transactional
@@ -91,6 +94,16 @@ public class ApplePurchaseConfirmationService {
         if (!expectedBundleId.equals(bundleId)) {
             log.warn("Rejected purchase confirmation for user {}: bundleId {} does not match expected {}",
                     userId, bundleId, expectedBundleId);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unable to verify this purchase");
+        }
+
+        // A validly Apple-signed transaction for a DIFFERENT product under this same app/bundle
+        // would otherwise pass every check above just as well as a real PATH Plus purchase —
+        // this is what actually ties the transaction to the PATH Plus subscription specifically,
+        // never granting entitlement for an unrelated product id.
+        if (!expectedProductId.equals(productId)) {
+            log.warn("Rejected purchase confirmation for user {}: productId {} does not match expected {}",
+                    userId, productId, expectedProductId);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unable to verify this purchase");
         }
 

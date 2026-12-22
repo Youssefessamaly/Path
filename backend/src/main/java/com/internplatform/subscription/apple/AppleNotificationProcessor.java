@@ -42,17 +42,20 @@ public class AppleNotificationProcessor {
     private final PurchaseEventRecorder purchaseEventRecorder;
     private final UserSubscriptionRepository subscriptionRepository;
     private final String expectedBundleId;
+    private final String expectedProductId;
 
     public AppleNotificationProcessor(
             AppleJwsVerifier jwsVerifier,
             PurchaseEventRecorder purchaseEventRecorder,
             UserSubscriptionRepository subscriptionRepository,
-            @Value("${app.subscription.apple.bundle-id}") String expectedBundleId
+            @Value("${app.subscription.apple.bundle-id}") String expectedBundleId,
+            @Value("${app.subscription.apple.product-id}") String expectedProductId
     ) {
         this.jwsVerifier = jwsVerifier;
         this.purchaseEventRecorder = purchaseEventRecorder;
         this.subscriptionRepository = subscriptionRepository;
         this.expectedBundleId = expectedBundleId;
+        this.expectedProductId = expectedProductId;
     }
 
     @Transactional
@@ -92,6 +95,18 @@ public class AppleNotificationProcessor {
 
         String originalTransactionId = transaction.path("originalTransactionId").asText();
         String productId = transaction.path("productId").asText();
+
+        // Same reasoning as the bundleId check above, one level down: a validly Apple-signed
+        // transaction for a DIFFERENT product under this same app would otherwise apply just as
+        // well as a real PATH Plus one — never apply a notification for an unrelated product id.
+        if (!expectedProductId.equals(productId)) {
+            purchaseEventRecorder.recordIfNew(SubscriptionPlatform.APPLE_APP_STORE, notificationType,
+                    notificationUUID, payload.toString(), null, PurchaseEventOutcome.FAILED);
+            log.warn("Rejected Apple notification {}: productId {} does not match expected {}",
+                    notificationType, productId, expectedProductId);
+            return;
+        }
+
         SubscriptionEnvironment environment = "Production".equalsIgnoreCase(transaction.path("environment").asText(""))
                 ? SubscriptionEnvironment.PRODUCTION
                 : SubscriptionEnvironment.SANDBOX;
