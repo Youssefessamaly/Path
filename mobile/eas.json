@@ -19,7 +19,7 @@
       "autoIncrement": true,
       "channel": "production",
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://path-backend.hostless.app/api/v1",
+        "EXPO_PUBLIC_API_BASE_URL": "https://pathora-production.up.railway.app/api/v1",
         "EXPO_PUBLIC_LEGAL_BASE_URL": "https://path-legal.pages.dev"
       }
     },
@@ -28,7 +28,7 @@
       "environment": "preview",
       "channel": "preview",
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://path-backend.hostless.app/api/v1",
+        "EXPO_PUBLIC_API_BASE_URL": "https://pathora-production.up.railway.app/api/v1",
         "EXPO_PUBLIC_LEGAL_BASE_URL": "https://path-legal.pages.dev"
       }
     }
