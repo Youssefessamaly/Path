@@ -6,6 +6,7 @@ import com.internplatform.companyprofile.CompanyProfile;
 import com.internplatform.internship.ApplicationMethod;
 import com.internplatform.internship.Internship;
 import com.internplatform.internship.InternshipRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,19 +36,27 @@ public class InternshipApplicationQuestionService {
     private final InternshipRepository internshipRepository;
     private final CompanyAccessResolver companyAccessResolver;
     private final InternshipApplicationRepository applicationRepository;
+    private final boolean multipleChoiceQuestionsEnabled;
 
     public InternshipApplicationQuestionService(
             InternshipApplicationQuestionRepository questionRepository,
             InternshipApplicationQuestionOptionRepository optionRepository,
             InternshipRepository internshipRepository,
             CompanyAccessResolver companyAccessResolver,
-            InternshipApplicationRepository applicationRepository
+            InternshipApplicationRepository applicationRepository,
+            // Defaults OFF: the published iOS app (pre-V49) cannot render a MULTIPLE_CHOICE
+            // question at all, so a company creating one via company-web would silently break
+            // the application flow for every applicant still on that build. Flip this on only
+            // once a mobile build that understands MULTIPLE_CHOICE has shipped and is the
+            // universally-installed version.
+            @Value("${MULTIPLE_CHOICE_QUESTIONS_ENABLED:false}") boolean multipleChoiceQuestionsEnabled
     ) {
         this.questionRepository = questionRepository;
         this.optionRepository = optionRepository;
         this.internshipRepository = internshipRepository;
         this.companyAccessResolver = companyAccessResolver;
         this.applicationRepository = applicationRepository;
+        this.multipleChoiceQuestionsEnabled = multipleChoiceQuestionsEnabled;
     }
 
     @Transactional
@@ -208,6 +217,14 @@ public class InternshipApplicationQuestionService {
                         HttpStatus.BAD_REQUEST, "Only a multiple-choice question may have answer options");
             }
             return List.of();
+        }
+
+        if (!multipleChoiceQuestionsEnabled) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Multiple-choice questions aren't available yet — the published PATH app can't "
+                            + "display them. Use short or long text for now."
+            );
         }
 
         if (rawOptions == null) {
